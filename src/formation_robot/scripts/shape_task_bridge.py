@@ -322,6 +322,7 @@ class ShapeTaskBridge:
             rospy.get_param("/robot_ids", rospy.get_param("~robot_ids", self.robot_ids))
         )
         agent_count = int(rospy.get_param("~agent_count", rospy.get_param("/num_robots", self.agent_count)))
+        robot_ids = getattr(self, "_group_robot_ids", []) or robot_ids
         if robot_ids:
             if agent_count > 0 and agent_count != len(robot_ids):
                 rospy.logwarn(
@@ -466,6 +467,10 @@ class ShapeTaskBridge:
         return goal
 
     def _task_cb(self, task: ShapeTask) -> None:
+        members = list(task.robot_ids)
+        if members and self.robot_id not in members:
+            return
+        self._group_robot_ids = members
         self._sync_robot_config()
         # Re-read shape construction params from global param server on each task.
         # This allows host-side param changes to propagate to already-running robots.

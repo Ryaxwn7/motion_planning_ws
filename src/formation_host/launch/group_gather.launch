@@ -1,0 +1,9 @@
+<launch>
+  <arg name="launch_map_server" default="false" />
+  <arg name="map_file" default="" />
+  <node if="$(arg launch_map_server)" pkg="map_server" type="map_server" name="group_map_server" args="$(arg map_file)" />
+  <arg name="config" default="$(find formation_host)/config/group_gather.yaml" />
+  <node pkg="formation_host" type="group_gather_coordinator.py" name="group_gather_coordinator" output="screen">
+    <rosparam command="load" file="$(arg config)" />
+  </node>
+</launch>

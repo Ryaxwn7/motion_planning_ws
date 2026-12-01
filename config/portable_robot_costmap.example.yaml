@@ -1,0 +1,9 @@
+# Example only: replace footprint with measured dimensions before driving.
+footprint: [[-0.133, -0.125], [-0.133, 0.125], [0.133, 0.125], [0.133, -0.125]]
+obstacle_range: 3.0
+raytrace_range: 3.5
+inflation_radius: 0.35
+cost_scaling_factor: 3.0
+map_type: costmap
+observation_sources: scan
+scan: {data_type: LaserScan, topic: scan, marking: true, clearing: true}

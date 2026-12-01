@@ -2,6 +2,9 @@
 
 本仓库是我在 Raspberry Pi 4B 上维护的 ROS Noetic 工作空间，运行环境为 Ubuntu 20.04。工作空间基于 `ros_motion_planning`、`turn_on_wheeltec_robot` 等包进行了本地集成和二次开发，当前用于轮趣/Wheeltec 底盘的导航、定位、激光雷达接入与自定义路径规划实验。
 
+其他底盘的导航与聚集移植入口、配置模板和只读测试见 [docs/portable_robot.md](docs/portable_robot.md)。
+独立的 worm1～worm6 六车实验入口、车端增量安装和当前实测差异见 [docs/worm_final_migration.md](docs/worm_final_migration.md)。
+
 ## Environment
 
 - Hardware: Raspberry Pi 4B
@@ -314,3 +317,5 @@ cd ~/motion_planning_ws
 - 根目录的 `.gitignore` 已忽略 `build/`、`devel/`、嵌套 `build/devel`、IDE 配置和本地 zip 备份文件。
 - 该仓库保留的是本地开发后的统一工作空间，不再保留原始嵌套 Git 历史。
 - `src/ros_motion_planning/README.md` 仍然保留了上游规划模块的详细说明，可作为算法实现参考。
+
+按位置自动分组、固定人数或 K-means 分组及带中心最小间距约束的同时聚集，见 [docs/group_gather.md](docs/group_gather.md)。

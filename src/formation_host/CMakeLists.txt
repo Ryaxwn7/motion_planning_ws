@@ -24,10 +24,12 @@ catkin_package(
 
 catkin_install_python(PROGRAMS
   scripts/host_control_ui.py
+  scripts/group_gather_coordinator.py
+  scripts/group_gather_core.py
   scripts/shape_task_supervisor.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(DIRECTORY launch/
+install(DIRECTORY launch/ config/
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
 )

@@ -1955,6 +1955,11 @@ class ShapeAssemblySwarm:
         self.pending_shape_reload = False
 
     def _formation_task_cb(self, msg: "ShapeTask") -> None:
+        members = list(msg.robot_ids)
+        own_ns = self.distributed_agent_namespace
+        if members and own_ns not in [f"{self.namespace_prefix}{rid}" for rid in members]:
+            return
+        self._group_robot_ids = members
         self._sync_runtime_robot_config()
         changed_shape = False
         next_shape_type = str(msg.shape_type).strip()
@@ -2058,7 +2063,7 @@ class ShapeAssemblySwarm:
     def _sync_runtime_robot_config(self, log_change: bool = True) -> bool:
         global_robot_ids = _parse_positive_int_list(rospy.get_param("/robot_ids", []))
         private_robot_ids = _parse_positive_int_list(rospy.get_param("~robot_ids", []))
-        robot_ids = global_robot_ids or private_robot_ids
+        robot_ids = getattr(self, "_group_robot_ids", []) or global_robot_ids or private_robot_ids
         if not robot_ids:
             return False
 

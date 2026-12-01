@@ -1,0 +1,7 @@
+# Provisional conservative radius from the local worm migration notes.
+# Re-measure with the lift/stretch mechanism in its driving configuration.
+robot_radius: 0.25
+obstacle_range: 3.0
+raytrace_range: 3.5
+observation_sources: scan
+scan: {data_type: LaserScan, topic: scan, marking: true, clearing: true}

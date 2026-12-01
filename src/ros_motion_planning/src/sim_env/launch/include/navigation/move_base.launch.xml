@@ -24,6 +24,12 @@
   <arg name="my_local_planner_config" default="$(find sim_env)/config/planner/my_local_planner_params.yaml" />
   <arg name="local_costmap_config" default="$(find sim_env)/config/costmap/local_costmap_params.yaml" />
   <arg name="global_costmap_config" default="$(find sim_env)/config/costmap/global_costmap_params.yaml" />
+  <arg name="costmap_common_config" default="$(eval find('sim_env') + '/config/' + arg('robot') + '/costmap_common_params_' + arg('robot') + '.yaml')" />
+  <arg name="scan_topic" default="/$(arg robot_namespace)/scan" />
+  <arg name="laser_frame" default="$(arg robot_namespace)/laser" />
+  <arg name="base_frame" default="$(arg robot_namespace)/base_footprint" />
+  <arg name="odom_frame" default="$(arg robot_namespace)/odom_combined" />
+  <arg name="enable_costmap_cleaner" default="true" />
 
   <!-- move base module -->
   <node pkg="move_base" type="move_base" respawn="false" name="move_base" output="screen" > <!-- launch-prefix="screen -m -S navi -d gdb -ex run -\-args" -->
@@ -147,9 +153,9 @@
     <rosparam file="$(find sim_env)/config/planner/orca_planner_params.yaml" command="load" if="$(eval arg('local_planner')=='orca')" />
 
     <!-- loading navigation parameters -->
-    <rosparam file="$(eval find('sim_env') + '/config/' + arg('robot') + '/costmap_common_params_' + arg('robot') + '.yaml')" command="load"
+    <rosparam file="$(arg costmap_common_config)" command="load"
       ns="global_costmap" />
-    <rosparam file="$(eval find('sim_env') + '/config/' + arg('robot') + '/costmap_common_params_' + arg('robot') + '.yaml')" command="load"
+    <rosparam file="$(arg costmap_common_config)" command="load"
       ns="local_costmap" />
 
     <rosparam file="$(arg local_costmap_config)" command="load" />
@@ -159,32 +165,32 @@
     <rosparam file="$(find sim_env)/config/move_base_params.yaml" command="load" />
 
     <!-- set coordinate transformation namespace -->
-    <param name="global_costmap/scan/sensor_frame" value="$(arg robot_namespace)/laser" if="$(arg start_ns)" />
-    <param name="global_costmap/scan/topic" value="/$(arg robot_namespace)/scan" if="$(arg start_ns)" />
-    <param name="global_costmap/obstacle_layer/scan/sensor_frame" value="$(arg robot_namespace)/base_footprint" if="$(arg start_ns)" />
-    <param name="global_costmap/obstacle_layer/scan/topic" value="/$(arg robot_namespace)/scan" if="$(arg start_ns)" />
+    <param name="global_costmap/scan/sensor_frame" value="$(arg laser_frame)" if="$(arg start_ns)" />
+    <param name="global_costmap/scan/topic" value="$(arg scan_topic)" if="$(arg start_ns)" />
+    <param name="global_costmap/obstacle_layer/scan/sensor_frame" value="$(arg laser_frame)" if="$(arg start_ns)" />
+    <param name="global_costmap/obstacle_layer/scan/topic" value="$(arg scan_topic)" if="$(arg start_ns)" />
     <param name="global_costmap/obstacle_layer/scan2/sensor_frame" value="$(arg extra_scan_namespace_1)/laser" if="$(eval arg('start_ns') and arg('extra_scan_namespace_1') != '')" />
     <param name="global_costmap/obstacle_layer/scan2/topic" value="/$(arg extra_scan_namespace_1)/scan" if="$(eval arg('start_ns') and arg('extra_scan_namespace_1') != '')" />
     <param name="global_costmap/obstacle_layer/scan3/sensor_frame" value="$(arg extra_scan_namespace_2)/laser" if="$(eval arg('start_ns') and arg('extra_scan_namespace_2') != '')" />
     <param name="global_costmap/obstacle_layer/scan3/topic" value="/$(arg extra_scan_namespace_2)/scan" if="$(eval arg('start_ns') and arg('extra_scan_namespace_2') != '')" />
     <param name="global_costmap/global_frame" value="map" />
-    <param name="global_costmap/robot_base_frame" value="$(arg robot_namespace)/base_footprint" if="$(arg start_ns)" />
+    <param name="global_costmap/robot_base_frame" value="$(arg base_frame)" if="$(arg start_ns)" />
 
-    <param name="local_costmap/scan/sensor_frame" value="$(arg robot_namespace)/laser" if="$(arg start_ns)" />
-    <param name="local_costmap/scan/topic" value="/$(arg robot_namespace)/scan" if="$(arg start_ns)" />
-    <param name="local_costmap/obstacle_layer/scan/sensor_frame" value="$(arg robot_namespace)/laser" if="$(arg start_ns)" />
-    <param name="local_costmap/obstacle_layer/scan/topic" value="/$(arg robot_namespace)/scan" if="$(arg start_ns)" />
-    <param name="local_costmap/global_frame" value="$(arg robot_namespace)/odom_combined" if="$(arg start_ns)" />
-    <param name="local_costmap/robot_base_frame" value="$(arg robot_namespace)/base_footprint" if="$(arg start_ns)" />
+    <param name="local_costmap/scan/sensor_frame" value="$(arg laser_frame)" if="$(arg start_ns)" />
+    <param name="local_costmap/scan/topic" value="$(arg scan_topic)" if="$(arg start_ns)" />
+    <param name="local_costmap/obstacle_layer/scan/sensor_frame" value="$(arg laser_frame)" if="$(arg start_ns)" />
+    <param name="local_costmap/obstacle_layer/scan/topic" value="$(arg scan_topic)" if="$(arg start_ns)" />
+    <param name="local_costmap/global_frame" value="$(arg odom_frame)" if="$(arg start_ns)" />
+    <param name="local_costmap/robot_base_frame" value="$(arg base_frame)" if="$(arg start_ns)" />
     
-    <param name="MyPlanner/base_frame_id" value="$(arg robot_namespace)/base_footprint" if="$(arg start_ns)" />
-    <param name="MyPlanner/scan_topic" value="/$(arg robot_namespace)/scan" if="$(arg start_ns)" />
-    <param name="MyPlanner/odom_frame_id" value="$(arg robot_namespace)/odom_combined" if="$(arg start_ns)" />
+    <param name="MyPlanner/base_frame_id" value="$(arg base_frame)" if="$(arg start_ns)" />
+    <param name="MyPlanner/scan_topic" value="$(arg scan_topic)" if="$(arg start_ns)" />
+    <param name="MyPlanner/odom_frame_id" value="$(arg odom_frame)" if="$(arg start_ns)" />
     <!-- centralize map -->
     <remap from="map" to="/map" />
   </node>
 
-  <node pkg="my_ware" type="costmap_cleaner" name="costmap_cleaner" output="screen">
+  <node if="$(arg enable_costmap_cleaner)" pkg="my_ware" type="costmap_cleaner" name="costmap_cleaner" output="screen">
         <param name="name_space" value="$(arg robot_namespace)" />
   </node>
 </launch>

@@ -8,3 +8,7 @@ float64 shape_scale
 float64 staging_radius
 bool replan
 string source
+
+# Empty membership preserves legacy single-group behavior.
+uint32 group_id
+uint32[] robot_ids

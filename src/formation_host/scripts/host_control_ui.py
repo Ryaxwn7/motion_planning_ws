@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 import json
+import math
+import yaml
 import os
 import queue
 import re
@@ -20,7 +22,7 @@ from actionlib_msgs.msg import GoalID
 from formation_msgs.msg import RobotFormationStatus, ShapeTask
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Bool, Float64, UInt8
+from std_msgs.msg import Bool, Float64, UInt8, String
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 try:
@@ -81,6 +83,8 @@ SCRIPT_ARG_DEFS: List[Tuple[str, str, str]] = [
 SCRIPT_ARG_KEYS = [item[0] for item in SCRIPT_ARG_DEFS]
 
 HOST_ROS_NODES_TO_KILL = [
+    "/group_gather_coordinator",
+    "/group_map_server",
     "/fm2_gather_node",
     "/fm2_map_combine_node",
     "/c_plan_monitor",
@@ -280,12 +284,15 @@ class RosInterface:
         self.app = app
         self.node_ready = False
         self.gather_pub = None
+        self.group_pub = None
         self.current_ids: List[int] = []
         self.robot_odom_subs = {}
         self.robot_status_subs = {}
         self.robot_force_move_base_pubs = {}
         self.robot_move_base_cancel_pubs = {}
-        self.global_subs = []
+        self.group_pub = rospy.Publisher("/group_gather/start", UInt8, queue_size=1)
+        self.global_subs = [
+            rospy.Subscriber("/group_gather_coordinator/state", String, self._group_cb, queue_size=1),]
 
     def ensure_node(self) -> bool:
         if self.node_ready:
@@ -305,6 +312,13 @@ class RosInterface:
         self.node_ready = True
         self.reconfigure_robot_subs(self.app.get_configured_robot_ids())
         return True
+
+    def _group_cb(self, msg) -> None:
+        # Tk widgets are updated only by the UI tick thread.
+        try:
+            self.app.group_state_queue.put(json.loads(msg.data))
+        except (ValueError, TypeError):
+            pass
 
     def reconfigure_robot_subs(self, robot_ids: List[int]) -> None:
         if not self.node_ready:
@@ -545,6 +559,15 @@ class HostControlUI:
         self.countdown_after_id: Optional[str] = None
         self.countdown_target_time: Optional[float] = None
 
+        self.group_vars = {key: tk.StringVar(value=value) for key, value in {
+            "mode": "single", "group_sizes": "3,3", "group_count": "2",
+            "min_center_distance": "2.0", "region_radius": "0.8",
+            "region_margin": "0.3", "namespace_prefix": "robot_",
+        }.items()}
+        self.group_state_queue = queue.Queue()
+        self.group_result_var = tk.StringVar(value="分组结果：尚未计算")
+        self.running_group_mode = None
+        self.running_group_members = None
         self.ros = RosInterface(self)
 
         self.root.title("Host Control UI")
@@ -670,6 +693,7 @@ class HostControlUI:
         except Exception:
             host_launch_args = launch_args_to_dict(self._host_launch_args_from_vars(include_empty=True))
         return {
+            "group_gather": {k: v.get() for k, v in self.group_vars.items()},
             "script_args": self._script_args_from_vars(),
             "host_launch_args": host_launch_args,
         }
@@ -738,6 +762,22 @@ class HostControlUI:
         ttk.Button(button_frame, text="Load Profile", command=self._load_profile).grid(row=1, column=4, sticky="ew", padx=4, pady=(6, 0))
         ttk.Button(button_frame, text="Save Profile", command=self._save_profile).grid(row=1, column=5, sticky="ew", padx=4, pady=(6, 0))
         ttk.Button(button_frame, text="Save host_start.conf", command=self._save_host_start_config).grid(row=1, column=6, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
+
+        grouping = ttk.LabelFrame(config_frame, text="分组聚集（Start Host 前选择模式）")
+        grouping.grid(row=5, column=0, columnspan=8, sticky="ew", padx=8, pady=6)
+        for col in range(8): grouping.columnconfigure(col, weight=1)
+        ttk.Label(grouping, text="模式").grid(row=0, column=0)
+        ttk.Combobox(grouping, textvariable=self.group_vars["mode"],
+                     values=["single", "fixed_sizes", "kmeans"], state="readonly", width=14).grid(row=0,column=1)
+        for idx, (key, label) in enumerate([
+            ("group_sizes", "每组人数"), ("group_count", "K-means组数"),
+            ("namespace_prefix", "机器人前缀"), ("min_center_distance", "中心最小间距(m)"),
+            ("region_radius", "组区域半径(m)"), ("region_margin", "区域余量(m)")]):
+            row, col = (idx+1)//4, ((idx+1)%4)*2
+            ttk.Label(grouping, text=label).grid(row=row,column=col,padx=4,pady=3)
+            ttk.Entry(grouping,textvariable=self.group_vars[key],width=12).grid(row=row,column=col+1)
+        ttk.Label(grouping,textvariable=self.group_result_var,wraplength=1050).grid(
+            row=2,column=0,columnspan=8,sticky="w",padx=4,pady=4)
 
         summary_frame = ttk.LabelFrame(self.root, text="Host Summary")
         summary_frame.grid(row=1, column=0, sticky="nsew", padx=12, pady=6)
@@ -856,6 +896,10 @@ class HostControlUI:
         self.root.after(300, self._schedule_tick)
 
     def _tick(self) -> None:
+        while not self.group_state_queue.empty():
+            state = self.group_state_queue.get_nowait()
+            self.group_result_var.set("分组结果：" + json.dumps(state, ensure_ascii=False))
+            self._append_log("[group] " + json.dumps(state, ensure_ascii=False) + "\n")
         master_online = rosgraph.is_master_online()
         self.master_status_var.set("ROS master: online" if master_online else "ROS master: offline")
         self._update_config_status()
@@ -901,6 +945,52 @@ class HostControlUI:
         except Exception:
             return []
 
+    def _group_config(self):
+        ids = parse_robot_ids(self.robot_ids_var.get())
+        mode = self.group_vars["mode"].get()
+        if mode not in ("fixed_sizes", "kmeans"):
+            raise ValueError("请选择 fixed_sizes 或 kmeans")
+        sizes = [int(v.strip()) for v in self.group_vars["group_sizes"].get().split(",") if v.strip()]
+        count = int(self.group_vars["group_count"].get())
+        if mode == "fixed_sizes" and (not sizes or min(sizes) < 1 or sum(sizes) != len(ids)):
+            raise ValueError("每组人数必须为正整数，总和必须等于机器人数量")
+        if mode == "kmeans" and not 1 <= count <= len(ids):
+            raise ValueError("K-means 组数必须在 1 和机器人数量之间")
+        radius = float(self.group_vars["region_radius"].get())
+        margin = float(self.group_vars["region_margin"].get())
+        distance = float(self.group_vars["min_center_distance"].get())
+        if not all(math.isfinite(v) for v in [radius,margin,distance]) or radius < .25 or margin < 0 or distance < 2*radius+margin:
+            raise ValueError("中心间距须 >= 2×区域半径 + 余量；区域半径至少 0.25m")
+        mission = normalize_gather_mission(self.gather_mission_var.get())
+        if mission not in ("fastest", "energy"):
+            raise ValueError("多组模式目前支持 fastest 和 energy")
+        return dict(robot_ids=ids, mode=mode, group_sizes=sizes, group_count=count,
+                    namespace_prefix=self.group_vars["namespace_prefix"].get().strip(),
+                    region_radius=radius, region_margin=margin, min_center_distance=distance,
+                    shape_type=self.shape_type_var.get(), shape_scale=float(self.shape_scale_var.get()),
+                    mission=mission)
+
+    def _group_action(self, execute):
+        if self.group_vars["mode"].get() == "single" and self.running_group_mode in (None, "single"):
+            return False
+        try:
+            config = self._group_config()
+            if self.running_group_mode != config["mode"]:
+                raise ValueError("模式改变后请 Stop Host，再 Start Host")
+            if self.running_group_members != (config["robot_ids"], config["namespace_prefix"]):
+                raise ValueError("机器人编号或前缀改变后请重新启动 Host")
+            if not self.ros.ensure_node():
+                raise ValueError("ROS master 未就绪")
+            for key,value in config.items():
+                rospy.set_param("/group_gather_coordinator/"+key,value)
+            if self.ros.group_pub.get_num_connections() == 0:
+                raise ValueError("分组主机尚未就绪，请先 Start Host")
+            self.ros.group_pub.publish(UInt8(data=2 if execute else 1))
+            self.group_result_var.set("正在计算分组和中心…")
+        except (ValueError, rospy.ROSException) as exc:
+            messagebox.showerror("分组聚集", str(exc))
+        return True
+
     def _start_host(self) -> None:
         if self.host_process is not None and self.host_process.poll() is None:
             messagebox.showinfo("Host Running", "start_host.sh is already running.")
@@ -919,8 +1009,19 @@ class HostControlUI:
             self.agent_number_var.set(str(agent_number))
         self._sync_common_host_args_from_main_fields()
 
-        cmd = self._build_start_host_command(robot_ids, agent_number, shape_scale)
+        try:
+            cmd = self._build_start_host_command(robot_ids, agent_number, shape_scale)
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("Invalid Group Config", str(exc))
+            return
+        self.running_group_mode = self.group_vars["mode"].get()
+        self.running_group_members = (list(robot_ids), self.group_vars["namespace_prefix"].get().strip())
         env = os.environ.copy()
+        if self.running_group_mode != "single":
+            for key, name in [("ros_master_uri", "ROS_MASTER_URI"), ("ros_ip", "ROS_IP")]:
+                value = self.script_arg_vars[key].get().strip()
+                if value:
+                    env[name] = value
         self.host_process = subprocess.Popen(
             cmd,
             cwd=str(self.ws_root),
@@ -935,6 +1036,18 @@ class HostControlUI:
         threading.Thread(target=self._read_host_output, daemon=True).start()
 
     def _build_start_host_command(self, robot_ids: List[int], agent_number: int, shape_scale: float) -> List[str]:
+        if self.group_vars["mode"].get() != "single":
+            config = self._group_config()
+            path = self.ws_root / "config/group_gather.ui.yaml"
+            path.write_text(yaml.safe_dump(config), encoding="utf-8")
+            map_file = self.script_arg_vars["map_file"].get().strip()
+            if map_file and not Path(map_file).is_file():
+                raise ValueError("地图文件不存在：" + map_file)
+            args = ["roslaunch", "formation_host", "group_gather.launch", "config:="+str(path)]
+            if map_file and ("launch_map_server" not in self.script_arg_vars or self.script_arg_vars["launch_map_server"].get() == "true"):
+                args += ["launch_map_server:=true", "map_file:="+map_file]
+            prep = self.ws_root / "integration/network/prepare_ros_network.sh"
+            return ["bash", "-c", shlex.quote(str(prep))+" && exec "+" ".join(shlex.quote(a) for a in args)]
         merged_host_args = self._merged_host_launch_args(
             robot_ids,
             agent_number,
@@ -1087,6 +1200,8 @@ class HostControlUI:
             self._append_log(f"[ui] Failed to remove stale host lock {HOST_LOCK_FILE}: {exc}\n")
 
     def _apply_shape(self) -> None:
+        if self._group_action(True):
+            return
         try:
             shape_scale = float(self.shape_scale_var.get())
         except ValueError as exc:
@@ -1117,6 +1232,8 @@ class HostControlUI:
         self._append_log("[ui] Published /gather_signal = 2 (shape publish)\n")
 
     def _preview_gather(self) -> None:
+        if self._group_action(False):
+            return
         try:
             shape_scale = float(self.shape_scale_var.get())
         except ValueError as exc:
@@ -1151,6 +1268,8 @@ class HostControlUI:
         )
 
     def _send_gather_signal(self) -> None:
+        if self._group_action(True):
+            return
         try:
             shape_scale = float(self.shape_scale_var.get())
         except ValueError as exc:
@@ -1269,6 +1388,9 @@ class HostControlUI:
         self._set_force_move_base(False)
 
     def _apply_profile_data(self, data: Dict[str, object]) -> None:
+        for key, value in data.get("group_gather", {}).items():
+            if key in self.group_vars:
+                self.group_vars[key].set(str(value))
         script_args = data.get("script_args", {})
         if isinstance(script_args, dict):
             for key, value in script_args.items():

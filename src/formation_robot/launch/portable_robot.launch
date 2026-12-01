@@ -1,0 +1,61 @@
+<launch>
+  <!-- The supplied launch files use relative ROS names and run in this robot's namespace. -->
+  <arg name="robot_namespace" />
+  <arg name="namespace_prefix" default="robot" />
+  <arg name="agent_id" />
+  <arg name="agent_number" />
+  <arg name="robot_ids" />
+  <arg name="bringup_launch" default="" />
+  <arg name="localization_launch" default="" />
+  <arg name="scan_topic" default="/$(arg robot_namespace)/scan" />
+  <arg name="laser_frame" default="$(arg robot_namespace)/laser" />
+  <arg name="base_frame" default="$(arg robot_namespace)/base_footprint" />
+  <arg name="odom_frame" default="$(arg robot_namespace)/odom_combined" />
+  <arg name="robot_odom_topic_suffix" default="/odom_combined" />
+  <arg name="twist_cmd_topic" default="/$(arg robot_namespace)/cmd_vel" />
+  <arg name="costmap_common_config" />
+  <arg name="shape_assembly_config" default="$(find sim_env)/config/shape_assembly_real_simaligned.yaml" />
+  <arg name="my_local_planner_config" default="$(find sim_env)/config/planner/my_local_planner_params_real_simaligned.yaml" />
+  <arg name="global_costmap_config" default="$(find sim_env)/config/costmap/global_costmap_params_real_simaligned.yaml" />
+  <arg name="local_costmap_config" default="$(find sim_env)/config/costmap/local_costmap_params_real_simaligned.yaml" />
+  <arg name="shape_source" default="mat" />
+  <arg name="shape_type" default="rectangle" />
+  <arg name="shape_scale" default="1.0" />
+
+  <group ns="$(arg robot_namespace)">
+    <remap from="/$(arg robot_namespace)/cmd_vel" to="$(arg twist_cmd_topic)" />
+    <include if="$(eval arg('bringup_launch') != '')" file="$(arg bringup_launch)" />
+    <include if="$(eval arg('localization_launch') != '')" file="$(arg localization_launch)" />
+
+    <include file="$(find sim_env)/launch/include/navigation/move_base.launch.xml">
+      <arg name="robot_namespace" value="$(arg robot_namespace)" />
+      <arg name="agent_id" value="$(arg agent_id)" />
+      <arg name="agent_number" value="$(arg agent_number)" />
+      <arg name="start_ns" value="true" />
+      <arg name="global_planner" value="fm2" />
+      <arg name="local_planner" value="my" />
+      <arg name="costmap_common_config" value="$(arg costmap_common_config)" />
+      <arg name="my_local_planner_config" value="$(arg my_local_planner_config)" />
+      <arg name="global_costmap_config" value="$(arg global_costmap_config)" />
+      <arg name="local_costmap_config" value="$(arg local_costmap_config)" />
+      <arg name="scan_topic" value="$(arg scan_topic)" />
+      <arg name="laser_frame" value="$(arg laser_frame)" />
+      <arg name="base_frame" value="$(arg base_frame)" />
+      <arg name="odom_frame" value="$(arg odom_frame)" />
+      <arg name="enable_costmap_cleaner" value="false" />
+    </include>
+
+    <include file="$(find formation_robot)/launch/formation_robot.launch">
+      <arg name="robot_namespace" value="$(arg robot_namespace)" />
+      <arg name="namespace_prefix" value="$(arg namespace_prefix)" />
+      <arg name="agent_id" value="$(arg agent_id)" />
+      <arg name="agent_number" value="$(arg agent_number)" />
+      <arg name="robot_ids" value="$(arg robot_ids)" />
+      <arg name="shape_assembly_config" value="$(arg shape_assembly_config)" />
+      <arg name="shape_source" value="$(arg shape_source)" />
+      <arg name="shape_type" value="$(arg shape_type)" />
+      <arg name="shape_scale" value="$(arg shape_scale)" />
+      <arg name="robot_odom_topic_suffix" value="$(arg robot_odom_topic_suffix)" />
+    </include>
+  </group>
+</launch>

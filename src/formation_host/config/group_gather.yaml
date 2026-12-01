@@ -1,0 +1,15 @@
+robot_ids: [1, 2, 3, 4, 5, 6]
+namespace_prefix: robot_
+mode: fixed_sizes  # fixed_sizes | kmeans
+group_sizes: [3, 3]
+group_count: 2  # kmeans only; cluster sizes may differ
+mission: fastest  # fastest | energy
+robot_radius: 0.25
+region_radius: 0.8
+region_margin: 0.3
+min_center_distance: 2.0  # must be >= 2*region_radius + region_margin
+planning_speed: 0.2
+planning_timeout: 30.0
+pose_timeout: 1.0
+shape_type: rectangle
+shape_scale: 1.0
