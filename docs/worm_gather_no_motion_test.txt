@@ -1,0 +1,85 @@
+Worm聚集UI与队形速度：不驱动机器人测试
+
+最新现场检查：worm1（192.168.1.141）、worm2（192.168.1.142）均在线；worm3～6未响应。
+/map已切换并逐像素核对为maps/worm/worm_exp2.yaml对应图像。测试时两车曾启动定位、主机导航计算、任务桥接和队形控制；速度桥接始终关闭。
+用户确认车辆不在场地后，本次启动的worm1定位/硬件和两车主机计算进程已清理；保留原有worm2节点。
+联网不等于任务就绪；实时TF延迟仍可能使预览被拒绝。不能把离线车加入一次真实任务。
+所有/robot_N/nav_twist_bridge/enabled已设为false。本次没有向底盘发布非零测试速度。
+真实双车任务测试是否被时效检查拒绝或成功下发，以live_pair_result.json为准。
+
+已完成的隔离验证：
+- 使用现场/map快照，在127.0.0.1独立ROS master内建立六个“虚拟位姿”。
+- 运行实际group_gather_coordinator、六个shape_task_bridge、六个shape_assembly_swarm。
+- move_base端是只接收目标的测试Action服务器，不执行运动；不启动底盘、雷达或速度桥接。
+- fixed_sizes=[3,3]和kmeans=2都验证分组、可达聚集中心、2.0m中心间距约束。
+- Preview只返回结果，不发布ShapeTask；执行阶段验证两组任务的成员过滤和六个目标接收。
+- 仅改变虚拟位姿使其进入各组队形区域，验证六个shape_active=true、有限且非零的队形速度。
+- 验证平移合成速度<=0.10m/s、角速度绝对值<=0.25rad/s。
+- 检查独立master内完全没有/robot_N/cmd_vel物理控制话题。
+这不是六台实车收敛、通信延迟、雷达避障或底盘执行精度验收。
+
+代码问题修复：group_gather_core原被catkin当作可执行脚本生成relay，导致导入partition失败。
+现改为formation_host Python包，修正coordinator导入，并分别安装launch和config目录。
+已注册并通过4项单元测试，实际ROS集成测试也通过。
+
+车不在场地或全部充电时，推荐完全离线：
+  ./scripts/test_worm_gather_dry_run.sh --map maps/worm/worm_exp2.yaml
+直接读取地图文件并使用独立ROS master内的六个虚拟位姿；完全不连接实车ROS master。
+无需为此改变真实AMCL初始位姿。在场地外时，真实AMCL位置和地图净空不能用于现场可行性验收。
+
+一键复测（主机工作空间）：
+  ./scripts/test_worm_gather_dry_run.sh
+默认从http://192.168.1.100:11311只读采集/map和机器人位姿快照，可用--master指定其他地址。
+随后创建并关闭独立ROS master；不会调用硬件驱动，且不会继承旧的.104 master地址。
+复用本次快照：
+  ./scripts/test_worm_gather_dry_run.sh --reuse-snapshot --output analysis/worm_gather_dry_run_20261206
+结果为输出目录的results.json、live_robots.json、fixture.launch及节点日志。
+passed=true指隔离六机器人测试通过；live_pose_preview单独表示实际在线车位姿的规划就绪情况。
+
+真实机器人检查记录：
+初次仅worm2在线时，在旧地图worm_exp上的一次位姿快照离障碍边界约0.11m，预览拒绝起点。
+随后位姿改变后，该单车快照曾通过离线预览；它不是最新exp2双车任务的验收结果。
+最新按用户要求改用worm_exp2，两车odom年龄约0.27秒，但map定位TF曾超过1秒，
+真实双车分组预览第一次返回Stale map TF for robot 2，未下发任务。
+再试时通过TF检查，但返回Robot start is outside inflated free space；最近两车地图净空约0.04m、0.21m，均小于0.30m。
+/scan在主机接收年龄曾约1.4～2.9秒，需改善实际数据时效并核对两车定位。
+不要靠放宽时效阈值或缩小机器人半径来让测试通过。
+最新隔离六机器人结果和真实双车消息测试分别见：
+analysis/worm_gather_dry_run_exp2_20261206/results.json
+analysis/worm_gather_dry_run_exp2_20261206/live_pair_result.json
+
+如何用现有聚集UI测试（真实ROS master，桥接必须保持关闭）：
+1. 各参与车启动定位与主机导航，使任务桥接器和队形控制器存在；不要选择基本菜单8开启速度。
+   关闭键盘遥控及其他可能直发/robot_N/cmd_vel的程序。
+2. 运行 ./scripts/start_worm_host_ui.sh。
+3. 当前已有/basic_test_map_server发布worm_exp2的/map。在UI的Parameters启动参数里把launch_map_server设为false，复用当前/map，避免再次启动地图发布者。
+   Robot IDs只填当前定位正确且在线的车辆；Robot Count和每组人数应匹配。
+   例如六车在线：Robot IDs填1,2,3,4,5,6，fixed_sizes每组人数3,3；
+   或选kmeans、K-means组数2（人数可能不均等）。四车测试可填1,2,3,4、2,2。
+   目前两车测试：Robot IDs填1,2，Count=2；同组填fixed_sizes人数2，
+   两组各一台填fixed_sizes人数1,1或kmeans组数2。两台车不能填3,3。
+4. Start Host前选择模式，前缀robot_，区域半径0.8、余量0.3、中心最小间距2.0。
+   中心间距不得小于2*区域半径+余量。改模式、机器人名单或前缀后应Stop Host再Start Host。
+5. 点Start Host，再点Preview Gather。
+   查看“分组结果”是否为preview、成员是否覆盖且不重复、中心间距是否满足约束。
+   预览不会下发机器人目标；失败应看原因，不能仅凭RViz上保留的旧路径认定当前成功。
+   分组模式的结果主题是/group_gather_coordinator/state；不是单组FM2预览主题。
+6. 预览正确且所有桥接仍false后，点Send Gather=2。
+   Publish Shape在分组模式也会执行任务，不是仅画图按钮。
+   检查/shape_assembly/task：每组robot_ids正确、task_id相同、group_id不同。
+   检查/robot_N/shape_assembly/staging_goal或move_base/goal：各车只接收所属小组目标。
+   此时能计算导航指令，但不能经关闭的桥接驱动实车。
+7. 测队形区域内速度：真实机器人需已物理处于所选队形区域，并有正确定位。
+   静止在区域外而不开车时，停留在导航阶段是预期行为，不代表队形速度计算失败。
+   可以在桥接保持关闭时手动摆放机器人并核对真实定位，再发送任务；不要发布虚假真实TF。
+   Force MoveBase OFF只取消“强制导航”标志，仍须满足进入队形的切换条件；它不是强制队形接管。
+8. 查看Robot Status的shape_active=true、phase为SHAPE_ACTIVE或CONVERGED。
+   观察/robot_N/nav_cmd_vel：非零且有限，平移sqrt(vx²+vy²)<=0.10，|wz|<=0.25。
+   若已经收敛，零速度也可能正确；同时检查inside_shape和converged。
+   /robot_N/cmd_vel应没有持续非零输出，桥接enabled始终为false。
+9. 结束时先Stop Host；导航、定位可按基本菜单9停止。不要为测试计算而开启桥接速度。
+
+必要时两个只读观察命令：
+  rostopic echo /robot_2/shape_assembly/status
+  rostopic echo /robot_2/nav_cmd_vel
+实际运动与收敛需要另开实车实验；本流程只检查规划、任务分发和速度计算。

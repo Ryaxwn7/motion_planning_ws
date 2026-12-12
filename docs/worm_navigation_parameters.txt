@@ -1,0 +1,43 @@
+Worm车队导航参数（2026-12-06）
+
+生效入口：scripts/robot_basic_menu.sh 的导航阶段，或
+scripts/port_robot.sh launch config/portable_robot.wormN.conf。
+所有六份worm主机配置均采用以下设置；旧实验和仿真默认参数文件保持原值。
+
+尺寸与间距：
+- 车身外接圆半径：0.30m（FM2、全局/局部costmap、聚集r_body一致）。
+- costmap footprint_padding：0.02m；障碍物膨胀范围：0.45m。
+- 聚集r_safe：0.35m；硬避碰中心距：0.70m；名义邻车中心距r_avoid：0.80m。
+- 聚集软障碍避让范围0.45m，硬避让范围0.35m。
+- 分组区域半径0.8m、中心间距2.0m、区域余量0.3m维持不变；UI分组规划使用0.30m车身和0.10m/s规划速度。
+
+速度：
+- MyPlanner平移合成速度上限0.10m/s，旋转上限0.25rad/s。
+- 聚集/形状控制vel_max和shape_vel_max均0.10m/s，hvel_max为0.25rad/s。
+- 平移/旋转加速度配置分别0.30m/s²、0.20rad/s²。
+- FM2导航与聚集的名义v_max均0.10m/s，使到达时间模型对应当前导航限速。
+- 车端导航桥接max_linear_speed=0.10、max_angular_z=0.25；按x/y合成模长限速，覆盖斜向运动和终点调整。
+- 键盘遥控速度配置未修改。
+
+配置位置：
+config/worm_robot_1～6/*.yaml
+config/worm_fleet/graph_planner.yaml（新增worm专用全局规划参数）
+config/worm_fleet/gather_param.yaml
+config/host_start.worm.conf 和 scripts/start_worm_host.sh 的r_avoid启动覆盖
+integration/worm_final/nav_twist_bridge.launch 与 nav_twist_to_command.py
+
+载入关系：portable_robot.wormN.conf指定GRAPH_PLANNER_CONFIG，port_robot.sh传入portable_robot.launch，
+后者再传入move_base.launch.xml。未提供自定义参数文件的旧实验仍使用原默认graph_planner_params.yaml。
+新车增量安装使用当前主机的一键配置脚本，会同时安装最新导航桥接限速。
+
+生效方式：停止旧导航/形状控制和速度桥接后按原菜单重新启动导航阶段；若只运行硬件可继续保留。
+导航参数文件只在启动时加载，修改文件不会自动改变已经运行节点的参数。
+请同时重新打开worm Host UI，以载入新的分组规划默认值；已有任务不由配置修改自动重发。
+本次没有启动车辆运动，尚未完成实车行驶验证。原控制器重规划时重置状态的问题不在本次参数修改范围内。
+
+验证：六车导航launch解析通过，worm主机聚集launch解析通过，实际解析参数13项核对通过；
+桥接8项测试、移植补丁5项测试通过，catkin_make -j2通过。
+解析参数和车端同步结果保存在analysis/worm_navigation_parameters_20261206。
+
+本轮车端同步：worm1～worm3桥接已核对一致；worm4在同步时SSH不可达，待联网补同步；worm5～6亦待接入。
+补同步命令：./scripts/configure_worm_robot.sh 4（或5 6）。重新启动导航阶段后载入新值。

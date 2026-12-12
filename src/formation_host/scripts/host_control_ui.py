@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import argparse
 import json
 import math
 import yaml
@@ -22,7 +23,7 @@ from actionlib_msgs.msg import GoalID
 from formation_msgs.msg import RobotFormationStatus, ShapeTask
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Bool, Float64, UInt8, String
+from std_msgs.msg import Float64, UInt8, String
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 try:
@@ -221,6 +222,7 @@ def load_host_config_snapshot(config_path: Path, ws_root: Path) -> Dict[str, obj
     cfg_print_block = "\n".join(cfg_prints)
     command = f"""
 set -e
+ROOT_DIR={shlex.quote(str(ws_root))}
 source {shlex.quote(str(config_path))}
 {cfg_print_block}
 for arg in "${{HOST_LAUNCH_ARGS[@]}}"; do
@@ -286,9 +288,9 @@ class RosInterface:
         self.gather_pub = None
         self.group_pub = None
         self.current_ids: List[int] = []
+        self.current_namespace_prefix = ""
         self.robot_odom_subs = {}
         self.robot_status_subs = {}
-        self.robot_force_move_base_pubs = {}
         self.robot_move_base_cancel_pubs = {}
         self.group_pub = rospy.Publisher("/group_gather/start", UInt8, queue_size=1)
         self.global_subs = [
@@ -323,6 +325,20 @@ class RosInterface:
     def reconfigure_robot_subs(self, robot_ids: List[int]) -> None:
         if not self.node_ready:
             return
+        namespace_prefix = self.app.get_robot_namespace_prefix()
+        if namespace_prefix != self.current_namespace_prefix:
+            for sub in self.robot_odom_subs.values():
+                sub.unregister()
+            for sub in self.robot_status_subs.values():
+                sub.unregister()
+            for pub in self.robot_move_base_cancel_pubs.values():
+                pub.unregister()
+            self.robot_odom_subs.clear()
+            self.robot_status_subs.clear()
+            self.robot_move_base_cancel_pubs.clear()
+            self.current_ids = []
+            self.current_namespace_prefix = namespace_prefix
+            self.app.robot_states.clear()
         target_ids = sorted(set(robot_ids))
         current_ids = set(self.current_ids)
         target_set = set(target_ids)
@@ -334,37 +350,36 @@ class RosInterface:
             sub = self.robot_status_subs.pop(rid, None)
             if sub is not None:
                 sub.unregister()
-            self.robot_force_move_base_pubs.pop(rid, None)
-            self.robot_move_base_cancel_pubs.pop(rid, None)
+            pub = self.robot_move_base_cancel_pubs.pop(rid, None)
+            if pub is not None:
+                pub.unregister()
 
         for rid in sorted(target_set - current_ids):
+            robot_namespace = self.robot_namespace(rid)
             self.robot_odom_subs[rid] = rospy.Subscriber(
-                f"/robot{rid}/odom",
+                f"{robot_namespace}/odom",
                 Odometry,
                 self._odom_cb,
                 callback_args=rid,
                 queue_size=20,
             )
             self.robot_status_subs[rid] = rospy.Subscriber(
-                f"/robot{rid}/shape_assembly/status",
+                f"{robot_namespace}/shape_assembly/status",
                 RobotFormationStatus,
                 self._robot_status_cb,
                 callback_args=rid,
                 queue_size=20,
             )
-            self.robot_force_move_base_pubs[rid] = rospy.Publisher(
-                f"/robot{rid}/shape_assembly/force_move_base_mode",
-                Bool,
-                queue_size=1,
-                latch=True,
-            )
             self.robot_move_base_cancel_pubs[rid] = rospy.Publisher(
-                f"/robot{rid}/move_base/cancel",
+                f"{robot_namespace}/move_base/cancel",
                 GoalID,
                 queue_size=1,
             )
 
         self.current_ids = target_ids
+
+    def robot_namespace(self, robot_id: int) -> str:
+        return f"/{self.current_namespace_prefix}{robot_id}"
 
     def publish_gather_signal(
         self,
@@ -410,10 +425,11 @@ class RosInterface:
         errors = []
         for _ in range(3):
             for rid in sorted(set(robot_ids)):
+                robot_namespace = self.robot_namespace(rid)
                 pub = self.robot_move_base_cancel_pubs.get(rid)
                 if pub is None:
                     pub = rospy.Publisher(
-                        f"/robot{rid}/move_base/cancel",
+                        f"{robot_namespace}/move_base/cancel",
                         GoalID,
                         queue_size=1,
                     )
@@ -422,7 +438,7 @@ class RosInterface:
                     pub.publish(cancel_msg)
                     any_success = True
                 except Exception as exc:
-                    errors.append(f"robot{rid} move_base cancel failed: {exc}")
+                    errors.append(f"{robot_namespace} move_base cancel failed: {exc}")
             time.sleep(0.05)
 
         if errors:
@@ -460,35 +476,23 @@ class RosInterface:
         if not self.ensure_node():
             return False
         self.reconfigure_robot_subs(robot_ids)
-        any_success = False
+        all_success = bool(robot_ids)
         errors = []
         for rid in sorted(set(robot_ids)):
-            pub = self.robot_force_move_base_pubs.get(rid)
-            if pub is None:
-                pub = rospy.Publisher(
-                    f"/robot{rid}/shape_assembly/force_move_base_mode",
-                    Bool,
-                    queue_size=1,
-                    latch=True,
-                )
-                self.robot_force_move_base_pubs[rid] = pub
-            try:
-                pub.publish(Bool(data=bool(enabled)))
-                any_success = True
-            except Exception as exc:
-                errors.append(f"robot{rid} topic publish failed: {exc}")
+            robot_namespace = self.robot_namespace(rid)
             try:
                 if DynamicReconfigureClient is None:
-                    errors.append(f"robot{rid} dynreconf unavailable in host UI environment")
-                else:
-                    client = DynamicReconfigureClient(f"/robot{rid}/shape_assembly_swarm", timeout=1.0)
-                    client.update_configuration({"force_move_base_mode": bool(enabled)})
-                    any_success = True
+                    raise RuntimeError("dynamic_reconfigure unavailable")
+                client = DynamicReconfigureClient(f"{robot_namespace}/shape_assembly_swarm", timeout=1.0)
+                config = client.update_configuration({"force_move_base_mode": bool(enabled)})
+                if not isinstance(config, dict) or bool(config.get("force_move_base_mode")) != bool(enabled):
+                    raise RuntimeError("controller did not confirm force_move_base_mode")
             except Exception as exc:
-                errors.append(f"robot{rid} dynreconf failed: {exc}")
+                all_success = False
+                errors.append(f"{robot_namespace} dynreconf failed: {exc}")
         if errors:
             self.app.on_force_move_base_feedback(errors)
-        return any_success
+        return all_success
 
     def enter_force_move_base_mode(self, robot_ids: List[int]) -> bool:
         if not self.ensure_node():
@@ -523,11 +527,11 @@ class RosInterface:
 
 
 class HostControlUI:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, config_file: Optional[Path] = None) -> None:
         self.root = root
         self.ws_root = Path(__file__).resolve().parents[3]
         self.start_host_script = self.ws_root / "start_host.sh"
-        self.config_file = self.ws_root / "config" / "host_start.conf"
+        self.config_file = config_file or self.ws_root / "config" / "host_start.conf"
         self.config_snapshot = load_host_config_snapshot(self.config_file, self.ws_root)
         self.config_mtime: Optional[float] = self.config_file.stat().st_mtime if self.config_file.exists() else None
         self.host_launch_path = (
@@ -761,7 +765,7 @@ class HostControlUI:
         ttk.Button(button_frame, text="Hot Reload Config", command=self._hot_reload_config).grid(row=1, column=2, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
         ttk.Button(button_frame, text="Load Profile", command=self._load_profile).grid(row=1, column=4, sticky="ew", padx=4, pady=(6, 0))
         ttk.Button(button_frame, text="Save Profile", command=self._save_profile).grid(row=1, column=5, sticky="ew", padx=4, pady=(6, 0))
-        ttk.Button(button_frame, text="Save host_start.conf", command=self._save_host_start_config).grid(row=1, column=6, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
+        ttk.Button(button_frame, text="Save Host Config", command=self._save_host_start_config).grid(row=1, column=6, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
 
         grouping = ttk.LabelFrame(config_frame, text="分组聚集（Start Host 前选择模式）")
         grouping.grid(row=5, column=0, columnspan=8, sticky="ew", padx=8, pady=6)
@@ -887,8 +891,8 @@ class HostControlUI:
             action_frame.columnconfigure(idx, weight=1)
         ttk.Button(action_frame, text="Load Profile", command=self._load_profile).grid(row=0, column=0, sticky="ew", padx=4)
         ttk.Button(action_frame, text="Save Profile", command=self._save_profile).grid(row=0, column=1, sticky="ew", padx=4)
-        ttk.Button(action_frame, text="Save host_start.conf", command=self._save_host_start_config).grid(row=0, column=2, sticky="ew", padx=4)
-        ttk.Button(action_frame, text="Reload host_start.conf", command=self._reload_config_snapshot).grid(row=0, column=3, sticky="ew", padx=4)
+        ttk.Button(action_frame, text="Save Host Config", command=self._save_host_start_config).grid(row=0, column=2, sticky="ew", padx=4)
+        ttk.Button(action_frame, text="Reload Host Config", command=self._reload_config_snapshot).grid(row=0, column=3, sticky="ew", padx=4)
         ttk.Button(action_frame, text="Close", command=window.destroy).grid(row=0, column=4, sticky="ew", padx=4)
 
     def _schedule_tick(self) -> None:
@@ -906,7 +910,8 @@ class HostControlUI:
 
         if master_online and self.ros.ensure_node():
             desired_ids = self.get_configured_robot_ids()
-            if desired_ids != self.monitored_ids:
+            if (desired_ids != self.monitored_ids or
+                    self.ros.current_namespace_prefix != self.get_robot_namespace_prefix()):
                 self.ros.reconfigure_robot_subs(desired_ids)
                 self.monitored_ids = desired_ids
 
@@ -929,7 +934,7 @@ class HostControlUI:
 
     def _update_config_status(self) -> None:
         if not self.config_file.exists():
-            self.config_status_var.set("Config: missing config/host_start.conf")
+            self.config_status_var.set(f"Config: missing {self.config_file}")
             return
         current_mtime = self.config_file.stat().st_mtime
         if self.config_mtime is None:
@@ -937,13 +942,21 @@ class HostControlUI:
         if current_mtime > (self.config_mtime + 1e-6):
             self.config_status_var.set("Config: file changed on disk, click Hot Reload Config")
         else:
-            self.config_status_var.set("Config: synced with host_start.conf")
+            self.config_status_var.set(f"Config: synced with {self.config_file.name}")
 
     def get_configured_robot_ids(self) -> List[int]:
         try:
             return parse_robot_ids(self.robot_ids_var.get())
         except Exception:
             return []
+
+    def get_robot_namespace_prefix(self) -> str:
+        if self.group_vars["mode"].get() != "single":
+            value = self.group_vars["namespace_prefix"].get()
+        else:
+            var = self.host_arg_vars.get("robot_namespace_prefix")
+            value = var.get() if var is not None else "robot"
+        return value.strip().strip("/") or "robot"
 
     def _group_config(self):
         ids = parse_robot_ids(self.robot_ids_var.get())
@@ -956,15 +969,24 @@ class HostControlUI:
             raise ValueError("每组人数必须为正整数，总和必须等于机器人数量")
         if mode == "kmeans" and not 1 <= count <= len(ids):
             raise ValueError("K-means 组数必须在 1 和机器人数量之间")
+        worm_profile = Path(self.config_file).name == "host_start.worm.conf"
+        robot_radius, planning_speed = 0.25, 0.20
+        if worm_profile:
+            profile = self.ws_root / "config/worm_fleet/gather_param.yaml"
+            robot_radius = float(yaml.safe_load(profile.read_text(encoding="utf-8"))["robot_radius"])
+            if not math.isfinite(robot_radius) or robot_radius <= 0:
+                raise ValueError("聚集配置中的 robot_radius 必须为正数")
+            planning_speed = 0.10
         radius = float(self.group_vars["region_radius"].get())
         margin = float(self.group_vars["region_margin"].get())
         distance = float(self.group_vars["min_center_distance"].get())
-        if not all(math.isfinite(v) for v in [radius,margin,distance]) or radius < .25 or margin < 0 or distance < 2*radius+margin:
-            raise ValueError("中心间距须 >= 2×区域半径 + 余量；区域半径至少 0.25m")
+        if not all(math.isfinite(v) for v in [radius,margin,distance]) or radius < robot_radius or margin < 0 or distance < 2*radius+margin:
+            raise ValueError("中心间距须 >= 2×区域半径 + 余量；区域半径至少 %.2fm" % robot_radius)
         mission = normalize_gather_mission(self.gather_mission_var.get())
         if mission not in ("fastest", "energy"):
             raise ValueError("多组模式目前支持 fastest 和 energy")
         return dict(robot_ids=ids, mode=mode, group_sizes=sizes, group_count=count,
+                    robot_radius=robot_radius, planning_speed=planning_speed,
                     namespace_prefix=self.group_vars["namespace_prefix"].get().strip(),
                     region_radius=radius, region_margin=margin, min_center_distance=distance,
                     shape_type=self.shape_type_var.get(), shape_scale=float(self.shape_scale_var.get()),
@@ -1062,7 +1084,7 @@ class HostControlUI:
             if value:
                 script_args.append(f"{key}:={value}")
 
-        return [str(self.start_host_script)] + script_args + merged_host_args
+        return [str(self.start_host_script), f"config:={self.config_file}"] + script_args + merged_host_args
 
     def _stop_host(self) -> None:
         self._stop_host_ros_nodes()
@@ -1364,9 +1386,11 @@ class HostControlUI:
             success = self.ros.set_force_move_base(robot_ids, enabled)
 
         if not success:
+            self.last_force_move_base = None
+            self.force_move_base_status_var.set("Force MoveBase: unknown")
             messagebox.showwarning(
-                "ROS Offline",
-                "ROS master is not ready or shape_assembly_swarm dynamic_reconfigure is unavailable.",
+                "Force MoveBase Incomplete",
+                "Some robots did not confirm force_move_base_mode. Check Host Log for the affected robots.",
             )
             return
         self.last_force_move_base = bool(enabled)
@@ -1667,8 +1691,14 @@ class HostControlUI:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Control the host gathering process")
+    parser.add_argument("--config", type=Path, help="Host start configuration file")
+    args = parser.parse_args()
+    config_file = args.config.expanduser().resolve() if args.config else None
+    if config_file is not None and not config_file.is_file():
+        parser.error(f"config file not found: {config_file}")
     root = tk.Tk()
-    app = HostControlUI(root)
+    app = HostControlUI(root, config_file=config_file)
     root.protocol("WM_DELETE_WINDOW", app.on_close)
     root.mainloop()
     return 0

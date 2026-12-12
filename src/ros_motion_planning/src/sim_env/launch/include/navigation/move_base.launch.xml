@@ -22,6 +22,7 @@
   <arg name="extra_scan_namespace_1" default="" />
   <arg name="extra_scan_namespace_2" default="" />
   <arg name="my_local_planner_config" default="$(find sim_env)/config/planner/my_local_planner_params.yaml" />
+  <arg name="graph_planner_config" default="$(find sim_env)/config/planner/graph_planner_params.yaml" />
   <arg name="local_costmap_config" default="$(find sim_env)/config/costmap/local_costmap_params.yaml" />
   <arg name="global_costmap_config" default="$(find sim_env)/config/costmap/global_costmap_params.yaml" />
   <arg name="costmap_common_config" default="$(eval find('sim_env') + '/config/' + arg('robot') + '/costmap_common_params_' + arg('robot') + '.yaml')" />
@@ -68,7 +69,7 @@
               or arg('global_planner')=='fm2'
               or arg('global_planner')=='fm2star'
           )" />
-    <rosparam file="$(find sim_env)/config/planner/graph_planner_params.yaml" command="load"
+    <rosparam file="$(arg graph_planner_config)" command="load"
       if="$(eval arg('global_planner')=='a_star'
               or arg('global_planner')=='jps' 
               or arg('global_planner')=='gbfs'

@@ -1,6 +1,9 @@
 #ifndef GATHER_HPP_
 #define GATHER_HPP_
 
+#include <ros/console.h>
+#include <geometry_msgs/PoseStamped.h>
+
 #include <iostream>
 #include <sstream>
 #include <cmath>
@@ -43,62 +46,62 @@ public:
    hypotenuse(hypotenuse), resolution_(resolution), ori_x(origin_x), ori_y(origin_y), gs_x(grid_size_x), gs_y(grid_size_y)
     {}
 
-   unsigned int getMinIdx(nDGridMap<FMCell, 2> grid)
-   {
-      double min=10e6;
-      int min_idx=0;
-       for(unsigned int j=0;j<grid.size();j++)
-       {
-        
-             if ( grid.getCell(j).getValue() < min && grid.getCell(j).getOccupancy() )
-             {
-                   min=grid.getCell(j).getValue();
-                   min_idx=j;
-             }
-       }
-       return min_idx;
-
-   }
-
-
-   bool GenerateGoals(std::vector<geometry_msgs::PoseStamped> robot_poses_, 
-    std::array<float,2> goal_centre_, 
-    std::vector<std::array<float,2>>& goals) {
-    goals.clear();
-    // 生成等距目标点
-    for(int i=0; i<robotNum; i++) {
-    std::array<float,2> goal;
-    goal[0] = goal_centre_[0] + hypotenuse * cos(2*PI/robotNum * i);
-    goal[1] = goal_centre_[1] + hypotenuse * sin(2*PI/robotNum * i);
-    goals.push_back(goal);
+    int getMinIdx(nDGridMap<FMCell, 2>& grid)
+    {
+      double min = std::numeric_limits<double>::infinity();
+      int min_idx = -1;
+      for (unsigned int j = 0; j < grid.size(); j++)
+      {
+        if (std::isfinite(grid.getCell(j).getValue()) && grid.getCell(j).getValue() < min &&
+            grid.getCell(j).getOccupancy())
+        {
+          min = grid.getCell(j).getValue();
+          min_idx = j;
+        }
+      }
+      return min_idx;
     }
 
-    // 构建代价矩阵
-    std::vector<std::vector<int>> cost(robotNum, std::vector<int>(robotNum));
-    for (int i=0; i<robotNum; ++i) {
-    for (int j=0; j<robotNum; ++j) {
-    float dx = robot_poses_[i].pose.position.x - goals[j][0];
-    float dy = robot_poses_[i].pose.position.y - goals[j][1];
-    cost[i][j] = static_cast<int>(sqrt(dx*dx + dy*dy) * 1000);
-    }
-    }
+    bool GenerateGoals(std::vector<geometry_msgs::PoseStamped> robot_poses_, std::array<float, 2> goal_centre_,
+                       std::vector<std::array<float, 2>>& goals)
+    {
+      goals.clear();
+      // 生成等距目标点
+      for (int i = 0; i < robotNum; i++)
+      {
+        std::array<float, 2> goal;
+        goal[0] = goal_centre_[0] + hypotenuse * cos(2 * PI / robotNum * i);
+        goal[1] = goal_centre_[1] + hypotenuse * sin(2 * PI / robotNum * i);
+        goals.push_back(goal);
+      }
 
-    // 执行匈牙利算法
-    std::vector<int> match;
-    hungarian(cost, match);
+      // 构建代价矩阵
+      std::vector<std::vector<int>> cost(robotNum, std::vector<int>(robotNum));
+      for (int i = 0; i < robotNum; ++i)
+      {
+        for (int j = 0; j < robotNum; ++j)
+        {
+          float dx = robot_poses_[i].pose.position.x - goals[j][0];
+          float dy = robot_poses_[i].pose.position.y - goals[j][1];
+          cost[i][j] = static_cast<int>(sqrt(dx * dx + dy * dy) * 1000);
+        }
+      }
 
-    // 分配目标点
-    std::vector<std::array<float,2>> assigned_goals(robotNum);
-    for (int j=0; j<robotNum; ++j) {
-    int i = match[j]; // 机器人i分配到目标j
-    assigned_goals[i] = goals[j];
+      // 执行匈牙利算法
+      std::vector<int> match;
+      hungarian(cost, match);
+
+      // 分配目标点
+      std::vector<std::array<float, 2>> assigned_goals(robotNum);
+      for (int j = 0; j < robotNum; ++j)
+      {
+        int i = match[j];  // 机器人i分配到目标j
+        assigned_goals[i] = goals[j];
+      }
+
+      goals = assigned_goals;
+      return true;
     }
-
-    goals = assigned_goals;
-    return true;
-    }
-
-    
 
     bool world2mapidx(float wx, float wy, int &idx)
     {

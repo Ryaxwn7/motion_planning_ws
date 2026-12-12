@@ -40,6 +40,7 @@ std::map<int, std::deque<geometry_msgs::PoseStamped>> g_position_cache;
 std::mutex g_costmap_mutex;
 
 std::vector<int> g_robot_ids;
+std::string g_robot_namespace_prefix = "robot";
 std::string g_background_map_topic = "/map";
 std::string g_robot_costmap_topic_suffix = "move_base/global_costmap/costmap";
 std::string g_robot_costmap_update_topic_suffix = "move_base/global_costmap/costmap_updates";
@@ -301,20 +302,21 @@ bool getRobotPoses(const std::vector<int>& robot_ids,
     robot_poses.reserve(robot_ids.size());
 
     for (const int robot_id : robot_ids) {
-        tf::StampedTransform transform;
-        const std::string frame_id =
-            "robot" + std::to_string(robot_id) + "/" + g_robot_base_frame_suffix;
-        try {
-            pose_listener.waitForTransform("map", frame_id, ros::Time(0), ros::Duration(0.3));
-            pose_listener.lookupTransform("map", frame_id, ros::Time(0), transform);
-        } catch (tf::TransformException& ex) {
-            ROS_WARN_THROTTLE(1.0,
-                              "[MAP COMBINE] TF lookup failed for robot%d frame=%s: %s",
-                              robot_id,
-                              frame_id.c_str(),
-                              ex.what());
-            return false;
-        }
+      tf::StampedTransform transform;
+      const std::string frame_id =
+          g_robot_namespace_prefix + std::to_string(robot_id) + "/" + g_robot_base_frame_suffix;
+      try
+      {
+        pose_listener.waitForTransform("map", frame_id, ros::Time(0), ros::Duration(0.3));
+        pose_listener.lookupTransform("map", frame_id, ros::Time(0), transform);
+      }
+      catch (tf::TransformException& ex)
+      {
+        ROS_WARN_THROTTLE(
+            1.0, "[MAP COMBINE] TF lookup failed for robot%d frame=%s: %s",
+            robot_id, frame_id.c_str(), ex.what());
+        return false;
+      }
 
         geometry_msgs::PoseStamped pose_stamped;
         pose_stamped.header.frame_id = "map";
@@ -487,8 +489,10 @@ int main(int argc, char** argv)
     ros::init(argc, argv, "fm2_map_combine_node");
     ros::NodeHandle nh;
 
-    if (!resolveRobotConfig(nh, g_num_robots, g_robot_ids)) {
-        return 1;
+    nh.param("robot_namespace_prefix", g_robot_namespace_prefix, g_robot_namespace_prefix);
+    if (!resolveRobotConfig(nh, g_num_robots, g_robot_ids))
+    {
+      return 1;
     }
 
     nh.param("background_map_topic", g_background_map_topic, g_background_map_topic);
@@ -544,23 +548,20 @@ int main(int argc, char** argv)
     costmap_subs.reserve(g_num_robots);
     std::vector<ros::Subscriber> costmap_update_subs;
     costmap_update_subs.reserve(g_num_robots);
-    for (const int robot_id : g_robot_ids) {
-        const std::string topic =
-            "/robot" + std::to_string(robot_id) + "/" + g_robot_costmap_topic_suffix;
-        const std::string update_topic =
-            "/robot" + std::to_string(robot_id) + "/" + g_robot_costmap_update_topic_suffix;
-        ROS_INFO("[MAP COMBINE] Subscribing robot costmap topic: %s", topic.c_str());
-        costmap_subs.push_back(
-            nh.subscribe<nav_msgs::OccupancyGrid>(
-                topic,
-                1,
-                boost::bind(robotCostmapCallback, _1, robot_id)));
-        ROS_INFO("[MAP COMBINE] Subscribing robot costmap update topic: %s", update_topic.c_str());
-        costmap_update_subs.push_back(
-            nh.subscribe<map_msgs::OccupancyGridUpdate>(
-                update_topic,
-                10,
-                boost::bind(robotCostmapUpdateCallback, _1, robot_id)));
+    for (const int robot_id : g_robot_ids)
+    {
+      const std::string topic =
+          "/" + g_robot_namespace_prefix + std::to_string(robot_id) + "/" + g_robot_costmap_topic_suffix;
+      const std::string update_topic =
+          "/" + g_robot_namespace_prefix + std::to_string(robot_id) + "/" + g_robot_costmap_update_topic_suffix;
+      ROS_INFO("[MAP COMBINE] Subscribing robot costmap topic: %s", topic.c_str());
+      costmap_subs.push_back(nh.subscribe<nav_msgs::OccupancyGrid>(
+          topic, 1, boost::bind(robotCostmapCallback, _1, robot_id)));
+      ROS_INFO("[MAP COMBINE] Subscribing robot costmap update topic: %s",
+               update_topic.c_str());
+      costmap_update_subs.push_back(nh.subscribe<map_msgs::OccupancyGridUpdate>(
+          update_topic, 10,
+          boost::bind(robotCostmapUpdateCallback, _1, robot_id)));
     }
 
     ros::Publisher combined_map_pub =

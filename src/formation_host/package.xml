@@ -21,4 +21,5 @@
   <exec_depend>python3-scipy</exec_depend>
   <exec_depend>rosnode</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
+  <test_depend>python3-nose</test_depend>
 </package>

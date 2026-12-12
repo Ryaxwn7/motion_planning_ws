@@ -1,0 +1,6 @@
+image: /home/bsrl-ubuntu/motion_planning_ws/maps/worm/worm_exp.pgm
+resolution: 0.050000
+origin: [-5.000000, -4.000000, 0.000000]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196

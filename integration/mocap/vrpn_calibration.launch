@@ -1,0 +1,12 @@
+<launch>
+  <arg name="server" />
+  <node pkg="vrpn_client_ros" type="vrpn_client_node" name="vrpn_client_node" output="screen">
+    <param name="server" value="$(arg server)" />
+    <param name="port" value="3883" />
+    <param name="update_frequency" value="100.0" />
+    <param name="frame_id" value="world" />
+    <param name="use_server_time" value="false" />
+    <param name="broadcast_tf" value="false" />
+    <param name="refresh_tracker_frequency" value="1.0" />
+  </node>
+</launch>

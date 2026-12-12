@@ -19,6 +19,7 @@
 #include <tf2/utils.h>
 
 #include "graph_planner.h"
+#include "fm_escape.h"
 #include "a_star_my.h"
 #include "a_star.h"
 #include "jump_point_search.h"
@@ -89,6 +90,8 @@ void GraphPlanner::initialize(std::string name)
     private_nh.param("expand_zone", is_expand_, false);       // whether publish expand zone or not
     private_nh.param("voronoi_map", is_voronoi_map_, false);  // whether to store Voronoi map or not
 
+    private_nh.param("fm2/adaptive_escape", adaptive_escape_, false);
+    private_nh.param("fm2/escape_min_radius", escape_floor_, 0.0);
     // planner name
     private_nh.param("planner_name", planner_name_, std::string("a_star"));
 
@@ -271,21 +274,72 @@ bool GraphPlanner::makePlan(const geometry_msgs::PoseStamped& start, const geome
     path_found =
         std::dynamic_pointer_cast<global_planner::HybridAStar>(g_planner_)->plan(h_start, h_goal, path, expand);
   }
-  else if(planner_name_ == "fm2")
+  else if (planner_name_ == "fm2" || planner_name_ == "fm2star")
   {
-    //获取costmap,判断环境更新条件,选择更新FM2的grid_
-    auto costmap = costmap_ros_->getCostmap();
-    path_found = std::dynamic_pointer_cast<global_planner::FM2_Planner>(g_planner_)->plan(costmap, start_node, goal_node, path, expand);
-
+    auto* map = costmap_ros_->getCostmap();
+    auto fm = std::dynamic_pointer_cast<global_planner::FM2_Planner>(g_planner_);
+    auto star = std::dynamic_pointer_cast<global_planner::FM2Star_Planner>(g_planner_);
+    auto solve = [&](const Node& from) {
+      return fm ? fm->plan(map, from, goal_node, path, expand) : star->plan(map, from, goal_node, path, expand);
+    };
+    path_found = solve(start_node);
+    const double normal = fm ? fm->planningRadius() : star->planningRadius();
+    // Marching may seed a zero-speed start and step into a free neighbour.
+    // Check the actual pose, not just the rounded cell or solver status.
+    const auto& origin = start.pose.position;
+    if (adaptive_escape_ && normal > 0 && std::isfinite(normal) &&
+        escape::clearance(*map, origin.x, origin.y, normal + map->getResolution()) <= normal)
+      path_found = false;
+    geometry_msgs::PoseStamped current_pose;
+    if (!path_found && adaptive_escape_ && costmap_ros_->getRobotPose(current_pose) && costmap_ros_->isCurrent())
+    {
+      auto free_cell = [&](unsigned x, unsigned y) {
+        const int index = g_planner_->grid2Index(x, y);
+        return fm ? fm->hasBaseVelocity(index) : star->hasBaseVelocity(index);
+      };
+      unsigned x = 0, y = 0;
+      if (free_cell(g_goal_x, g_goal_y) && escape::findExit(*map, start, escape_floor_, normal, free_cell, x, y))
+      {
+        Node exit_node(x, y, 0, 0, g_planner_->grid2Index(x, y), -1);
+        if (solve(exit_node) && !path.empty() && _getPlanFromPath(path, plan))
+        {
+          auto exit_pose = start;
+          map->mapToWorld(x, y, exit_pose.pose.position.x, exit_pose.pose.position.y);
+          plan.insert(plan.begin(), exit_pose);
+          plan.insert(plan.begin(), start);
+          plan.push_back(goal);
+          for (size_t i = 1; i < plan.size(); ++i)
+          {
+            if (!escape::segment(*map, plan[i - 1].pose.position, plan[i].pose.position, escape_floor_, normal, i == 1))
+            {
+              plan.clear();
+              break;
+            }
+          }
+          // MyPlanner can skip the connector when selecting its first lookahead point.
+          for (size_t i = 1; i < plan.size(); ++i)
+          {
+            const auto& p = plan[i].pose.position;
+            if (std::hypot(p.x - start.pose.position.x, p.y - start.pose.position.y) > 0.20)
+            {
+              if (!escape::segment(*map, start.pose.position, p, escape_floor_, normal, true))
+                plan.clear();
+              break;
+            }
+          }
+          if (!plan.empty() && costmap_ros_->isCurrent() && costmap_ros_->getRobotPose(current_pose))
+          {
+            ROS_WARN_THROTTLE(1.0, "FM escape: start clearance %.3f m, floor %.3f m, normal %.3f m",
+                              escape::clearance(*map, start.pose.position.x, start.pose.position.y, normal),
+                              escape_floor_, normal);
+            publishPlan(plan);
+            return true;
+          }
+          plan.clear();
+        }
+      }
+    }
   }
-  else if (planner_name_ == "fm2star")
-  {
-    auto costmap = costmap_ros_->getCostmap();
-    path_found =
-        std::dynamic_pointer_cast<global_planner::FM2Star_Planner>(g_planner_)->plan(costmap, start_node, goal_node,
-                                                                                      path, expand);
-  }
-
   else
     path_found = g_planner_->plan(start_node, goal_node, path, expand);
 
@@ -311,7 +365,7 @@ bool GraphPlanner::makePlan(const geometry_msgs::PoseStamped& start, const geome
   // publish visulization plan
   publishPlan(plan);
 
-  if (planner_name_ == "fm2")
+  if (planner_name_ == "fm2" && !plan.empty())
   {
     auto fm2_planner = std::dynamic_pointer_cast<global_planner::FM2_Planner>(g_planner_);
     double arrival_time = 0.0;

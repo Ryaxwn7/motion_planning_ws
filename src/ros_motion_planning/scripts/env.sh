@@ -4,6 +4,15 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   exit 1
 fi
 
+# IP-based experiment entrypoints must not inherit a conflicting hostname.
+if [[ -n "${ROS_IP:-}" ]]; then
+  unset ROS_HOSTNAME
+elif [[ "${ROS_HOSTNAME:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && command -v ip >/dev/null; then
+  if ! ip -o -4 address show | awk '{split($4,a,"/"); print a[1]}' | rg -Fxq -- "$ROS_HOSTNAME"; then
+    unset ROS_HOSTNAME
+  fi
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 _filter_colon_path_var() {

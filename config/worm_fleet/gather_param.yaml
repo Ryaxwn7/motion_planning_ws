@@ -1,5 +1,5 @@
 # Six worm vehicles share ROS namespaces /robot_1 through /robot_6.
-# Robot radius and obstacle margins below are provisional until measured.
+# Planning radius 0.33m; planning speed matches the 0.10m/s navigation cap.
 robot_ids: [1,2,3,4,5,6]
 num_robots: 6
 robot_weights: [1,1,1,1,1,1]
@@ -11,10 +11,10 @@ robot_detect_timeout: 8.0
 dominantrate: 0.01
 hypo: 0.45
 mission: "fastest"
-v_max: 1.0
+v_max: 0.1
 velocity_alpha: 0.2
 velocity_dmax: 0.5
-robot_radius: 0.25
+robot_radius: 0.33
 velocity_mode: 1
 velocity_sigmoid_k: 1.5
 velocity_sigmoid_b: 0.0
@@ -38,15 +38,15 @@ dynamic_obstacle_topic_suffix: "move_base/local_costmap/costmap"
 dynamic_obstacle_threshold: 80
 dynamic_obstacle_unknown_is_obstacle: false
 dynamic_obstacle_timeout: 1.0
-dynamic_obstacle_inflation_radius: 0.2
+dynamic_obstacle_inflation_radius: 0.3
 dynamic_obstacle_uncertainty_radius: 0.6
-dynamic_obstacle_self_ignore_radius: 0.25
+dynamic_obstacle_self_ignore_radius: 0.3
 dynamic_obstacle_ignore_swarm_robots: true
 dynamic_obstacle_swarm_ignore_radius: 0.35
 dynamic_obstacle_stride: 1
 dynamic_obstacle_max_samples: 800
 use_peer_robot_uncertainty_layer: false
-peer_robot_hard_radius: 0.2
+peer_robot_hard_radius: 0.33
 peer_robot_uncertainty_radius: 0.6
 peer_robot_speed_radius_gain: 0.3
 peer_robot_uncertainty_max_radius: 1.2
@@ -69,3 +69,6 @@ map_combine_robot_clear_history_size: 5
 map_combine_rate: 10.0
 publish_combined_occupancy: true
 combined_occupancy_topic: "/combined_map_occ"
+
+# Worm hardware uses Command on cmd_vel; Twist goes through the disabled/enabled bridge.
+controller_twist_topic_suffix: nav_cmd_vel

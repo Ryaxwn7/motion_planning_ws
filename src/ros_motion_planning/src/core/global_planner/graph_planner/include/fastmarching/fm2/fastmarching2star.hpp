@@ -455,7 +455,11 @@ template  <  class grid_t, class heap_t = FMDaryHeap <FMCell> >  class FastMarch
             constexpr int ndims = grid_->getNDims();
 
             GradientDescent < nDGridMap < FMCell, ndims > > grad;
-            grad.apply(*grid_,initial_point_[0],*path_, *path_velocity);
+            if (!grad.apply(*grid_, initial_point_[0], *path_, *path_velocity))
+            {
+              path_->clear();
+              path_velocity->clear();
+            }
         }
 
     private:

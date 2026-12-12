@@ -56,3 +56,6 @@ CMakeLists.txt.user
 .#*
 *.swp
 *.swo
+
+# Per-vehicle measurement records
+/calibration_results/

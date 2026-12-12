@@ -248,3 +248,11 @@ target_link_libraries(fm2_map_test_node
 
 ## Add folders to be run by python nosetests
 # catkin_add_nosetests(test)
+
+if(CATKIN_ENABLE_TESTING)
+  catkin_add_gtest(fm2_center_selection_test test/test_center_selection.cpp)
+  if(TARGET fm2_center_selection_test)
+    add_dependencies(fm2_center_selection_test ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+    target_link_libraries(fm2_center_selection_test ${catkin_LIBRARIES})
+  endif()
+endif()

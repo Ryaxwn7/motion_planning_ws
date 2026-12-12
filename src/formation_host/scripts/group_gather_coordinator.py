@@ -11,7 +11,7 @@ from nav_msgs.msg import OccupancyGrid, Odometry
 from geometry_msgs.msg import PoseStamped
 from std_msgs.msg import UInt8, String
 from formation_msgs.msg import ShapeTask
-from group_gather_core import partition, separated_centers
+from formation_host.group_gather_core import partition, separated_centers
 
 
 class Coordinator:

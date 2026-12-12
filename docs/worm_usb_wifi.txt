@@ -1,0 +1,53 @@
+Worm USB 无线网卡迁移
+
+在主机工作空间操作。先停止该车运动与旧 ROS 进程。每台车使用 wheeltec 账号，
+板载 wlan0 为 192.168.1.141～146，USB wlan1 预约为 192.168.1.151～156。
+需要原网卡 SSH 主机密钥已保存。首次使用先用 ssh wheeltec@192.168.1.141 核对密钥。
+主机和车端分别需要 Python 3.8+ 与 Python 3.6+。车端须由 NetworkManager 管理。
+
+第零步，安装 USB 网卡驱动（在主机执行）
+先停止实验，保留板载 wlan0，按厂家说明拔下待安装的 USB 网卡。
+python3 scripts/worm_usb_wifi.py driver 2 3 4 5 6
+
+支持单车和任意编号组合，整批只输入一次 wheeltec SSH/sudo 密码。
+可先用 python3 scripts/worm_usb_wifi.py driver-check 2 只读查看。
+脚本从主机 ~/Wifi-driver/aic8800fdrvpackage.deb 上传厂家 1.0.13 包，
+通过 .14x 连接，核对主机密钥、车名、板载地址及安装包 SHA256。
+缺少依赖时通过 apt 安装 build-essential、eject、当前内核头文件，需要软件源可用。
+厂家包会触发 udev 重新扫描并在车端编译。定制内核可能需要板厂头文件或专用驱动。
+已安装两模块时跳过重装。部分安装或已有冲突文件时停止，请检查输出及
+/var/log/worm-usb-driver.*。不要直接重装正在使用的驱动。
+成功后插入 USB 网卡，等系统识别 wlan1，再执行第一步。安装不会自动重启或修改 ROS 地址。
+
+第一步
+python3 scripts/worm_usb_wifi.py prepare 1 2 3 4 5 6
+
+可只填部分编号。脚本通过 .14x 登录，复用已有的 BSRL403 USB 连接，
+没有时克隆板载连接。通过车端 python3-dbus 从 wlan0 读取系统保存的 WPA-PSK，
+保存到 USB 系统连接，允许未登录桌面时自动连接。若板载密码仅保存在桌面钥匙环，
+请先在网络设置中将板载密码设为所有用户保存。启用 USB 永久 MAC、自动连接和 DHCP，
+临时 metric 900。保留板载连接。记录输出的 wlan1 MAC 和预约地址。
+在路由器上按 MAC 绑定对应 .15x，确认地址没有被其他设备占用。
+重新连接 USB 或重启以获取新租约。已经有 .15x 的车也先运行 prepare 建立身份记录。
+
+第二步
+python3 scripts/worm_usb_wifi.py apply 1 2 3 4 5 6
+
+从 .15x 核验主机密钥、主机名、machine-id、USB MAC 和双网卡地址。
+NetworkManager 将 wlan1/wlan0 的 IPv4 metric 分别设为 100/600。
+若 reapply 不支持，重启后重跑 apply。实际到主机的路由通过后才修改 .bashrc、
+已有的 ~/worm_final/config/worm_vehicle.conf 及本机逐车地址记录。
+主机菜单、SSH、部署、通信优化和标定脚本按 ~/.config/worm_fleet/wormN.json 选择地址。
+未迁移车辆沿用 .14x。若换主机，应同步这份状态并核对 SSH 主机密钥。
+开机优化仅在 networkd 未运行且未启用、NetworkManager 运行且其等待服务已启用时，
+禁用 systemd-networkd-wait-online。没有修改其他自定义 systemd ROS 服务。
+若另有服务写死 ROS_IP 或 ROS_HOSTNAME，需要单独核对其 Environment 和启动脚本。
+
+重启后检查
+python3 scripts/worm_usb_wifi.py check 1 2 3 4 5 6
+
+检查路由、配置文件及持久 metric，输出等待服务启用状态和 systemd-analyze time。
+预期 networkd-wait=disabled、NM-wait=enabled。若仍显示 enabled，请检查是否有 networkd 依赖。
+重新打开统一菜单，先启动定位核对 TF 和扫描，再启动导航。脚本不自动重启车辆或 ROS。
+故障时可通过板载地址 SSH 登录。第二步原配置保存在 ~/worm_backups/usb_时间戳/，
+network.json 记录旧 metric 和等待服务状态。按备份恢复后把主机对应记录的 active 改回 false。

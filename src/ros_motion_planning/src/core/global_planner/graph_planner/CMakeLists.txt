@@ -80,3 +80,10 @@ target_link_libraries(${PROJECT_NAME}
   ${catkin_LIBRARIES}
   ${X11_LIBRARIES}
 )
+
+if(CATKIN_ENABLE_TESTING)
+  catkin_add_gtest(fm_escape_test test/fm_escape_test.cpp)
+  if(TARGET fm_escape_test)
+    target_link_libraries(fm_escape_test ${catkin_LIBRARIES})
+  endif()
+endif()

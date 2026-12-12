@@ -586,10 +586,11 @@ bool get_position(int num_robots, std::vector<geometry_msgs::PoseStamped>& robot
         // 等待机器人发布tf变换 listener.lookupTransform("map", "base_link", ros::Time(0), transform)
         tf::StampedTransform transform;
         // std::string frame_id = "robot"+std::to_string(robot_ids[i-1])+ "/base_link";
-        std::string frame_id = "robot"+std::to_string(robot_ids[i-1])+ "/base_footprint";
-        try{
-            pose_listener.waitForTransform("map", frame_id, ros::Time(0), ros::Duration(5.0));
-            pose_listener.lookupTransform("map", frame_id, ros::Time(0), transform);
+        std::string frame_id = robot_namespace_prefix + std::to_string(robot_ids[i - 1]) + "/base_footprint";
+        try
+        {
+          pose_listener.waitForTransform("map", frame_id, ros::Time(0), ros::Duration(5.0));
+          pose_listener.lookupTransform("map", frame_id, ros::Time(0), transform);
         }
         catch (tf::TransformException& ex)
         {
@@ -2008,18 +2009,33 @@ bool gather(int num_robots, std::vector<geometry_msgs::PoseStamped>& robot_poses
         }
     }
     // 计算聚集中心
-    int min_idx = gatherer_.getMinIdx(*grid_sum_ptr); //聚集代价最小
+    int min_idx = gatherer_.getMinIdx(*grid_sum_ptr);  //聚集代价最小
+    if (min_idx < 0 || min_idx >= grid_sum_ptr->size())
+    {
+      Min_idx = -1;
+      ROS_ERROR("[FM2 Gather] No finite reachable gathering center; no center or goals published");
+      return false;
+    }
+    for (int i = 0; i < num_robots; ++i)
+    {
+      if (!std::isfinite(grid_ptrs[i]->getCell(min_idx).getValue()))
+      {
+        Min_idx = -1;
+        ROS_ERROR("[FM2 Gather] Selected center is unreachable for robot %d; no goals published", robot_ids[i]);
+        return false;
+      }
+    }
     Min_idx = min_idx;
     std::vector<double> estimated_arrival_times;
     estimated_arrival_times.reserve(static_cast<std::size_t>(num_robots));
-    for (int i = 0; i < num_robots; ++i) {
-        double arrival_time = std::numeric_limits<double>::infinity();
-        if (i < static_cast<int>(grid_ptrs.size()) &&
-            min_idx >= 0 &&
-            min_idx < grid_ptrs[i]->size()) {
-            arrival_time = grid_ptrs[i]->getCell(min_idx).getValue();
-        }
-        estimated_arrival_times.push_back(arrival_time);
+    for (int i = 0; i < num_robots; ++i)
+    {
+      double arrival_time = std::numeric_limits<double>::infinity();
+      if (i < static_cast<int>(grid_ptrs.size()) && min_idx >= 0 && min_idx < grid_ptrs[i]->size())
+      {
+        arrival_time = grid_ptrs[i]->getCell(min_idx).getValue();
+      }
+      estimated_arrival_times.push_back(arrival_time);
     }
     double estimated_gather_cost = std::numeric_limits<double>::infinity();
     if (min_idx >= 0 && min_idx < grid_sum_ptr->size()) {

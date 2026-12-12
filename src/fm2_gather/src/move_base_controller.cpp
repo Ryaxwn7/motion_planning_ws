@@ -2,44 +2,46 @@
 #include <ros/console.h>
 
 MoveBaseController::MoveBaseController(const std::string& robot_namespace)
-    : ac_(robot_namespace + "/move_base", true),
-      namespace_(robot_namespace),
-      new_goal_flag_(false)
-      
+  : ac_(robot_namespace + "/move_base", true), namespace_(robot_namespace), new_goal_flag_(false)
+
 {
-    ros::NodeHandle nh;
-    vel_pub_ = nh.advertise<geometry_msgs::Twist>(namespace_ + "/cmd_vel", 1);
-    state_pub_ = nh.advertise<std_msgs::UInt8>(namespace_ + "/mv_state", 1);
-    mb_service_name_= (robot_namespace + "/move_base/make_plan");
-    while(!ac_.waitForServer(ros::Duration(3.0))){
-        ROS_ERROR_STREAM("[" << namespace_ << "] Failed to connect to move_base server!Waiting for 3s...");
-    }
-    reconnect_timer_ = nh.createTimer(ros::Duration(1.0), &MoveBaseController::reconnectTimerCallback, this);
-    while(!ros::service::waitForService(mb_service_name_, ros::Duration(3.0)))
-    {
-        ROS_INFO_STREAM("[" << namespace_ << "] Waiting for make_plan service...");
-    }
-    client_ = nh.serviceClient<nav_msgs::GetPlan>(mb_service_name_,true);
-    if(!client_)
-    {
-        ROS_FATAL_STREAM("[" << namespace_ << "] Failed to create make_plan service client!");
-        exit(1);
-    }
-    
+  ros::NodeHandle nh;
+  std::string twist_topic_suffix = "cmd_vel";
+  nh.param("controller_twist_topic_suffix", twist_topic_suffix, twist_topic_suffix);
+  vel_pub_ = nh.advertise<geometry_msgs::Twist>(namespace_ + "/" + twist_topic_suffix, 1);
+  state_pub_ = nh.advertise<std_msgs::UInt8>(namespace_ + "/mv_state", 1);
+  mb_service_name_ = (robot_namespace + "/move_base/make_plan");
+  // Actionlib reconnects in its own thread. Preview planning must remain
+  // available when no motion/action server is running.
+  if (!ac_.isServerConnected())
+  {
+    ROS_WARN_STREAM("[" << namespace_ << "] move_base unavailable; preview remains available");
+  }
+  reconnect_timer_ = nh.createTimer(ros::Duration(1.0), &MoveBaseController::reconnectTimerCallback, this);
+  client_ = nh.serviceClient<nav_msgs::GetPlan>(mb_service_name_, false);
+  if (!client_)
+  {
+    ROS_WARN_STREAM("[" << namespace_ << "] Failed to create make_plan service client!");
+  }
 }
 
-bool MoveBaseController::sendGoal(const move_base_msgs::MoveBaseGoal& goal) {
-    // if(ac_.getState().isDone()) {
-    //     ac_.cancelAllGoals();
-    // }
+bool MoveBaseController::sendGoal(const move_base_msgs::MoveBaseGoal& goal)
+{
+  // if(ac_.getState().isDone()) {
+  //     ac_.cancelAllGoals();
+  // }
 
-    ac_.sendGoal(goal,
-                boost::bind(&MoveBaseController::doneCallback, this, _1, _2),
-                boost::bind(&MoveBaseController::activeCallback, this),
-                boost::bind(&MoveBaseController::feedbackCallback, this, _1));
-    current_goal_ = goal;
-    new_goal_flag_ = true;
-    return true;
+  if (!ac_.isServerConnected())
+  {
+    ROS_WARN_STREAM("[" << namespace_ << "] Goal not sent: move_base unavailable");
+    return false;
+  }
+  ac_.sendGoal(goal, boost::bind(&MoveBaseController::doneCallback, this, _1, _2),
+               boost::bind(&MoveBaseController::activeCallback, this),
+               boost::bind(&MoveBaseController::feedbackCallback, this, _1));
+  current_goal_ = goal;
+  new_goal_flag_ = true;
+  return true;
 }
 
  // todo: 实现makePlan函数
@@ -137,13 +139,15 @@ void MoveBaseController::feedbackCallback(const move_base_msgs::MoveBaseFeedback
     // state_pub_.publish(msg_);
 }
 
-bool MoveBaseController::checkConnection() const {
-    return ac_.isServerConnected();
+bool MoveBaseController::checkConnection() const
+{
+  return ac_.isServerConnected();
 }
 
-void MoveBaseController::reconnectTimerCallback(const ros::TimerEvent& event) {
-    if(!ac_.isServerConnected()) {
-        ROS_WARN_STREAM("[" << namespace_ << "] Reconnect to move_base server...");
-        ac_.waitForServer(ros::Duration(5.0));
-    }
+void MoveBaseController::reconnectTimerCallback(const ros::TimerEvent& event)
+{
+  if (!ac_.isServerConnected())
+  {
+    ROS_WARN_STREAM_THROTTLE(5.0, "[" << namespace_ << "] Waiting for move_base connection; preview remains available");
+  }
 }

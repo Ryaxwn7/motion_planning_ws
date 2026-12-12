@@ -51,7 +51,7 @@
     "launch_map_server": "true",
     "map_file": "/home/bsrl-ubuntu/motion_planning_ws/src/turn_on_ws/src/turn_on_wheeltec_robot/map/5x10_2026.yaml",
     "ros_ip": "",
-    "ros_master_uri": "http://192.168.1.104:11311",
+    "ros_master_uri": "http://192.168.1.100:11311",
     "roscore_wait": "8.0",
     "start_gather_delay": "2.0",
     "start_gather_rate": "5.0",

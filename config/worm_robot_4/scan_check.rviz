@@ -1,0 +1,46 @@
+Panels:
+- Class: rviz/Displays
+  Name: Displays
+Visualization Manager:
+  Class: ''
+  Global Options:
+    Fixed Frame: robot_4/base_footprint
+    Background Color: 48; 48; 48
+    Frame Rate: 20
+  Displays:
+  - Class: rviz/Grid
+    Name: Grid
+    Enabled: true
+    Cell Size: 1
+    Plane: XY
+    Reference Frame: <Fixed Frame>
+  - Class: rviz/TF
+    Name: Worm4 TF
+    Enabled: true
+    Show Axes: true
+    Show Arrows: true
+    Show Names: true
+  - Class: rviz/LaserScan
+    Name: Worm4 Scan
+    Enabled: true
+    Topic: /robot_4/scan
+    Queue Size: 1
+    Decay Time: 0
+    Style: Points
+    Size (Pixels): 3
+    Color Transformer: FlatColor
+    Color: 255; 80; 80
+    Position Transformer: XYZ
+  Views:
+    Current:
+      Class: rviz/Orbit
+      Distance: 8
+      Pitch: 1.45
+      Yaw: 0
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0
+Window Geometry:
+  Width: 1100
+  Height: 800

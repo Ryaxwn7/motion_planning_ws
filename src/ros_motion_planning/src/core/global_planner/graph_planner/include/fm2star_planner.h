@@ -37,6 +37,16 @@ public:
     bool plan(const Node& start, const Node& goal, std::vector<Node>& path, std::vector<Node>& expand) override;
     bool plan(costmap_2d::Costmap2D* costmap, const Node& start, const Node& goal, std::vector<Node>& path, std::vector<Node>& expand);
 
+    double planningRadius() const
+    {
+      return robot_radius_;
+    }
+    bool hasBaseVelocity(int index) const
+    {
+      return base_velocity_ready_ && index >= 0 && static_cast<size_t>(index) < base_velocity_map_.size() &&
+             base_velocity_map_[index] > 0;
+    }
+
 private:
     struct UncertaintyKernelCell {
         int dx;

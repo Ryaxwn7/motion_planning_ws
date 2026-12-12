@@ -121,6 +121,8 @@ protected:
   ros::ServiceServer make_plan_srv_;                          // planning service
 
 private:
+  bool adaptive_escape_ = false;
+  double escape_floor_ = 0.0;
   bool is_outline_;         // whether outline the boudary of map
   bool is_expand_;          // whether publish expand map or not
   bool is_voronoi_map_;     // whether to store Voronoi map or not

@@ -27,6 +27,7 @@ fi
 [[ "$REMOTE_WS" =~ ^/[A-Za-z0-9_./-]+$ ]] || { echo 'Expected an absolute remote workspace path without spaces' >&2; exit 2; }
 
 sources=(
+  "integration/worm_final/amcl_periodic_scan.py"
   "integration/worm_final/nav_twist_to_command.py"
   "integration/worm_final/nav_twist_bridge.launch"
   "integration/worm_final/worm_gather_bringup.launch"
@@ -36,6 +37,7 @@ sources=(
   "scripts/install_ros_network.sh"
 )
 destinations=(
+  "src/turn_on_wheeltec_robot/scripts/amcl_periodic_scan.py"
   "src/wheeltec_robot_rc/scripts/nav_twist_to_command.py"
   "src/wheeltec_robot_rc/launch/nav_twist_bridge.launch"
   "src/turn_on_wheeltec_robot/launch/worm_gather_bringup.launch"
@@ -58,6 +60,7 @@ root="$1"
 require_all="$2"
 shift 2
 paths=(
+  "src/turn_on_wheeltec_robot/scripts/amcl_periodic_scan.py"
   "src/wheeltec_robot_rc/scripts/nav_twist_to_command.py"
   "src/wheeltec_robot_rc/launch/nav_twist_bridge.launch"
   "src/turn_on_wheeltec_robot/launch/worm_gather_bringup.launch"

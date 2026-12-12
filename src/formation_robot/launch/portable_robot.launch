@@ -17,6 +17,7 @@
   <arg name="shape_assembly_config" default="$(find sim_env)/config/shape_assembly_real_simaligned.yaml" />
   <arg name="my_local_planner_config" default="$(find sim_env)/config/planner/my_local_planner_params_real_simaligned.yaml" />
   <arg name="global_costmap_config" default="$(find sim_env)/config/costmap/global_costmap_params_real_simaligned.yaml" />
+  <arg name="graph_planner_config" default="$(find sim_env)/config/planner/graph_planner_params.yaml" />
   <arg name="local_costmap_config" default="$(find sim_env)/config/costmap/local_costmap_params_real_simaligned.yaml" />
   <arg name="shape_source" default="mat" />
   <arg name="shape_type" default="rectangle" />
@@ -36,6 +37,7 @@
       <arg name="local_planner" value="my" />
       <arg name="costmap_common_config" value="$(arg costmap_common_config)" />
       <arg name="my_local_planner_config" value="$(arg my_local_planner_config)" />
+      <arg name="graph_planner_config" value="$(arg graph_planner_config)" />
       <arg name="global_costmap_config" value="$(arg global_costmap_config)" />
       <arg name="local_costmap_config" value="$(arg local_costmap_config)" />
       <arg name="scan_topic" value="$(arg scan_topic)" />

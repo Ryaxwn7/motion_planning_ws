@@ -8,9 +8,10 @@
       <param name="command_topic" value="$(arg command_topic)" />
       <param name="enabled" value="false" />
       <param name="command_timeout" value="0.5" />
-      <param name="max_linear_x" value="0.25" />
-      <param name="max_linear_y" value="0.25" />
-      <param name="max_angular_z" value="0.7" />
+      <param name="max_linear_speed" value="0.10" />
+      <param name="max_linear_x" value="0.10" />
+      <param name="max_linear_y" value="0.10" />
+      <param name="max_angular_z" value="0.25" />
     </node>
   </group>
 </launch>

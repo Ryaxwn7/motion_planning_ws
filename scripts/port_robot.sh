@@ -86,12 +86,15 @@ done
 [[ "$(printf '%s\n' "${ids[@]}" | sort -u | wc -l)" -eq "${#ids[@]}" ]] || fail 'ROBOT_IDS contains duplicates'
 AGENT_NUMBER="${#ids[@]}"
 
-for key in BRINGUP_LAUNCH LOCALIZATION_LAUNCH COSTMAP_COMMON_CONFIG SHAPE_ASSEMBLY_CONFIG MY_LOCAL_PLANNER_CONFIG GLOBAL_COSTMAP_CONFIG LOCAL_COSTMAP_CONFIG; do
+GRAPH_PLANNER_CONFIG="${GRAPH_PLANNER_CONFIG:-$ROOT_DIR/src/ros_motion_planning/src/sim_env/config/planner/graph_planner_params.yaml}"
+
+for key in GRAPH_PLANNER_CONFIG BRINGUP_LAUNCH LOCALIZATION_LAUNCH COSTMAP_COMMON_CONFIG SHAPE_ASSEMBLY_CONFIG MY_LOCAL_PLANNER_CONFIG GLOBAL_COSTMAP_CONFIG LOCAL_COSTMAP_CONFIG; do
   value="$(resolve_file "${!key:-}")"
   printf -v "$key" '%s' "$value"
   [[ -z "$value" || -f "$value" ]] || fail "$key file not found: $value"
 done
 
+unset ROS_HOSTNAME
 export ROS_MASTER_URI="$ROS_MASTER_URI_VALUE"
 export ROS_IP="$ROS_IP_VALUE"
 
@@ -106,6 +109,7 @@ launch_args=(
   "costmap_common_config:=$COSTMAP_COMMON_CONFIG"
   "shape_assembly_config:=$SHAPE_ASSEMBLY_CONFIG"
   "my_local_planner_config:=$MY_LOCAL_PLANNER_CONFIG"
+  "graph_planner_config:=$GRAPH_PLANNER_CONFIG"
   "global_costmap_config:=$GLOBAL_COSTMAP_CONFIG"
   "local_costmap_config:=$LOCAL_COSTMAP_CONFIG"
   "scan_topic:=$SCAN_TOPIC"
@@ -131,6 +135,9 @@ case "$MODE" in
     ;;
   launch)
     "$ROOT_DIR/integration/network/prepare_ros_network.sh"
+    if [[ "$ROBOT_NAMESPACE_PREFIX" == robot_ && "$ROBOT_ID" =~ ^[1-6]$ ]]; then
+      python3 "$ROOT_DIR/scripts/worm_tf_relay.py" --ensure
+    fi
     exec roslaunch "$launch_file" "${launch_args[@]}"
     ;;
   test|test-hardware)

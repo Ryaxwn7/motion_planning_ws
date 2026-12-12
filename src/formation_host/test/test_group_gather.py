@@ -2,7 +2,7 @@ import itertools
 import math
 import unittest
 import numpy as np
-from group_gather_core import partition, separated_centers
+from formation_host.group_gather_core import partition, separated_centers
 
 class Groups(unittest.TestCase):
     def test_fixed_capacity_and_optimum(self):

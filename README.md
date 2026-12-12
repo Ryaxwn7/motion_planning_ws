@@ -4,6 +4,10 @@
 
 其他底盘的导航与聚集移植入口、配置模板和只读测试见 [docs/portable_robot.md](docs/portable_robot.md)。
 独立的 worm1～worm6 六车实验入口、车端增量安装和当前实测差异见 [docs/worm_final_migration.md](docs/worm_final_migration.md)。
+六车聚集、动捕和录包的操作步骤见 [docs/worm_fleet_operation.md](docs/worm_fleet_operation.md)。
+供实验同事使用的统一菜单、Host UI、预览/执行/停车、队形与分组完整流程见 [聚集实验操作手册](worm_gather_experiment_manual.txt)。
+无线网卡迁移见 [USB Wi-Fi 配置](docs/worm_usb_wifi.txt)，里程计模式见 [轮式里程计与 EKF](docs/worm_odometry_upgrade.md)。
+多车扫描积压、AMCL转发和固定TF的增量修复及移植命令见 [通信优化说明](docs/worm_communication_optimization.txt)。
 
 ## Environment
 
@@ -106,7 +110,7 @@ source devel/setup.bash
 所有机器必须使用同一个 ROS master。当前默认 master 在 `config/host_start.conf` 和机器人配置中都是：
 
 ```text
-ROS_MASTER_URI_VALUE='http://192.168.1.104:11311'
+ROS_MASTER_URI_VALUE='http://192.168.1.100:11311'
 ```
 
 实验前确认：

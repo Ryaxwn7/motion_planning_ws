@@ -18,7 +18,7 @@ local_costmap:
         topic: scan,
         sensor_frame: laser,
         observation_persistence: 0.0,
-        expected_update_rate: 0.1,
+        expected_update_rate: 0.3,
         data_type: LaserScan,
         clearing: true,
         marking: true,
@@ -32,4 +32,4 @@ local_costmap:
   inflation_layer:
     enabled: true
     cost_scaling_factor: 10.0
-    inflation_radius: 0.3
+    inflation_radius: 0.45

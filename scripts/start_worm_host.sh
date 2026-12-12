@@ -40,10 +40,10 @@ host_args=(
   'robot_namespace_prefix:=robot_'
   'robot_detect_topic_suffix:=/odom'
   'robot_odom_topic_suffix:=/odom'
-  'r_avoid:=0.55'
+  'r_avoid:=0.80'
   "gather_config:=$gather_config"
   'auto_start_gather:=false'
-  'ros_ip:=192.168.1.104'
+  'ros_ip:=192.168.1.100'
 )
 
 if [[ "$MODE" == check ]]; then
